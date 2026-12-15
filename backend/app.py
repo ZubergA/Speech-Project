@@ -1,257 +1,122 @@
-"""Local FastAPI server to test Faster-Whisper and Faster-Whisper + DeepFilterNet3."""
+"""FastAPI server for real-time LiveCaption streaming, OBS overlay, and A/B eval."""
 
-import base64
-import io
-import os
-import re
-import subprocess
-import tempfile
-import threading
-import time
-import wave
+import asyncio
+from contextlib import asynccontextmanager
+import json
+import logging
 from pathlib import Path
-from typing import Any, Optional
+import sys
+import threading
+from typing import Any, AsyncIterator, Optional
 
 import numpy as np
-import torch
-import torchaudio
 import uvicorn
-from df.enhance import enhance, init_df
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from faster_whisper import WhisperModel
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response
 
-VALID_MODEL_SIZES = ["tiny", "base", "small", "medium", "large-v3"]
+BACKEND_DIR = Path(__file__).resolve().parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
+
+from audio_utils import (  # noqa: E402
+    VALID_NOISE_TYPES,
+    add_synthetic_noise,
+    compute_audio_metrics,
+    decode_audio_to_48k_mono,
+    find_ffmpeg,
+    float32_to_wav_data_url,
+    resample_audio,
+)
+from metrics import compute_text_metrics  # noqa: E402
+from models import (  # noqa: E402
+    CPU_THREADS,
+    DEFAULT_EVAL_MODEL,
+    DEFAULT_LIVE_MODEL,
+    VALID_MODEL_SIZES,
+    denoise_48k,
+    get_loaded_whisper_sizes,
+    get_whisper_model,
+    is_deepfilter_loaded,
+    transcribe_audio,
+)
+from streaming import StreamingSession  # noqa: E402
+from streaming_asr import (  # noqa: E402
+    ALL_ENGINES,
+    ENGINE_BY_LANGUAGE,
+    get_loaded_streaming_engines,
+    is_default_streaming_loaded,
+    preload_default_engine,
+)
+
 VALID_MODES = {"both", "faster_whisper", "faster_whisper_df"}
-DEFAULT_MODEL_SIZE = "base"
-
-app = FastAPI(title="Speech Model Tester")
-
-_lock = threading.Lock()
-_whisper_models: dict[str, WhisperModel] = {}
-_df_bundle: Optional[tuple[Any, Any]] = None
-
-
-def get_whisper_model(size: str) -> WhisperModel:
-    """Validate and lazily load a cached Faster-Whisper CPU model."""
-    if size not in VALID_MODEL_SIZES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid model_size '{size}'. Valid options: {', '.join(VALID_MODEL_SIZES)}.",
-        )
-    if size not in _whisper_models:
-        _whisper_models[size] = WhisperModel(size, device="cpu", compute_type="int8")
-    return _whisper_models[size]
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect width="64" height="64" rx="14" fill="#0b0f14"/>'
+    '<rect x="12" y="20" width="40" height="24" rx="6" fill="#38bdf8"/>'
+    '<rect x="18" y="28" width="18" height="4" rx="2" fill="#0b0f14"/>'
+    '<rect x="18" y="35" width="28" height="4" rx="2" fill="#0b0f14"/></svg>'
+)
+logger = logging.getLogger("livecaption")
 
 
-def get_deepfilter() -> tuple[Any, Any]:
-    """Lazily initialize and cache the DeepFilterNet3 model and state."""
-    global _df_bundle
-    if _df_bundle is None:
-        df_model, df_state, *_ = init_df(default_model="DeepFilterNet3")
-        _df_bundle = (df_model, df_state)
-    return _df_bundle
-
-
-def decode_audio_to_48k_mono(raw_bytes: bytes, suffix: str) -> np.ndarray:
-    """Decode arbitrary input audio bytes into 48 kHz mono float32 samples via ffmpeg."""
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
-
-    safe_suffix = suffix if suffix and suffix.startswith(".") else ".audio"
-    tmp_path: Optional[str] = None
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Pre-warm default streaming ASR engine and DeepFilterNet3 on server startup."""
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=safe_suffix) as tmp:
-            tmp.write(raw_bytes)
-            tmp_path = tmp.name
+        await asyncio.to_thread(preload_default_engine)
+    except Exception as exc:
+        logger.warning("Startup model preload failed (will lazy-load on connect): %s", exc)
+    yield
 
-        proc = subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-i",
-                tmp_path,
-                "-f",
-                "f32le",
-                "-acodec",
-                "pcm_f32le",
-                "-ac",
-                "1",
-                "-ar",
-                "48000",
-                "pipe:1",
-            ],
-            capture_output=True,
-            check=False,
-        )
-    except FileNotFoundError as exc:
-        raise HTTPException(
-            status_code=500,
-            detail="ffmpeg executable was not found on PATH.",
-        ) from exc
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
+
+app = FastAPI(title="LiveCaption — Local Noise-Robust Real-Time ASR", lifespan=lifespan)
+_eval_lock = threading.Lock()
+
+
+class OverlayHub:
+    """Broadcasts live partial, final, and clear caption events to /ws/overlay clients."""
+
+    def __init__(self) -> None:
+        self._clients: set[WebSocket] = set()
+        self._last_event: Optional[dict[str, Any]] = None
+
+    async def connect(self, ws: WebSocket) -> None:
+        """Accept an overlay client and push the latest caption state if available."""
+        await ws.accept()
+        self._clients.add(ws)
+        if self._last_event is not None:
             try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+                await ws.send_json(self._last_event)
+            except Exception as exc:
+                logger.debug("Overlay initial send failed: %s", exc)
+                self._clients.discard(ws)
 
-    if proc.returncode != 0:
-        err_text = proc.stderr.decode("utf-8", errors="replace").strip()
-        last_line = err_text.splitlines()[-1] if err_text else "Unknown ffmpeg error"
-        raise HTTPException(status_code=400, detail=f"Failed to decode audio: {last_line}")
+    def disconnect(self, ws: WebSocket) -> None:
+        """Remove a disconnected overlay client."""
+        self._clients.discard(ws)
 
-    audio = np.frombuffer(proc.stdout, dtype=np.float32).copy()
-    if audio.size == 0:
-        raise HTTPException(status_code=400, detail="Decoded audio contains 0 samples.")
-    return audio
+    async def broadcast(self, event: dict[str, Any]) -> None:
+        """Broadcast caption updates to all connected overlay sockets."""
+        if event.get("type") not in ("partial", "final", "clear"):
+            return
+        self._last_event = event
+        stale: list[WebSocket] = []
+        for client in list(self._clients):
+            try:
+                await client.send_json(event)
+            except Exception as exc:
+                logger.debug("Removing stale overlay client: %s", exc)
+                stale.append(client)
+        for client in stale:
+            self._clients.discard(client)
 
-
-def float32_to_wav_data_url(audio_1d: np.ndarray, sample_rate: int) -> str:
-    """Convert a 1D float32 waveform into a base64-encoded PCM16 WAV data URL."""
-    clipped = np.clip(audio_1d, -1.0, 1.0)
-    pcm16 = (clipped * 32767.0).astype(np.int16)
-
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(pcm16.tobytes())
-
-    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:audio/wav;base64,{encoded}"
+    def client_count(self) -> int:
+        """Return active overlay WebSocket connection count."""
+        return len(self._clients)
 
 
-def normalize_text(text: str) -> str:
-    """Lowercase text, strip punctuation, and collapse whitespace for ASR metrics."""
-    cleaned = re.sub(r"[^\w\s]", " ", text.lower())
-    return " ".join(cleaned.split())
-
-
-def _levenshtein_align(
-    ref_items: list[str], hyp_items: list[str]
-) -> tuple[int, int, int, int, list[dict[str, str]]]:
-    """Compute Levenshtein edit counts (S, D, I, H) and token-level alignment."""
-    n, m = len(ref_items), len(hyp_items)
-    dp = [[0] * (m + 1) for _ in range(n + 1)]
-    bp = [[""] * (m + 1) for _ in range(n + 1)]
-
-    for i in range(1, n + 1):
-        dp[i][0] = i
-        bp[i][0] = "del"
-    for j in range(1, m + 1):
-        dp[0][j] = j
-        bp[0][j] = "ins"
-
-    for i in range(1, n + 1):
-        for j in range(1, m + 1):
-            if ref_items[i - 1] == hyp_items[j - 1]:
-                dp[i][j] = dp[i - 1][j - 1]
-                bp[i][j] = "ok"
-            else:
-                sub_cost = dp[i - 1][j - 1] + 1
-                del_cost = dp[i - 1][j] + 1
-                ins_cost = dp[i][j - 1] + 1
-                best = min(sub_cost, del_cost, ins_cost)
-                dp[i][j] = best
-                if best == sub_cost:
-                    bp[i][j] = "sub"
-                elif best == del_cost:
-                    bp[i][j] = "del"
-                else:
-                    bp[i][j] = "ins"
-
-    alignment: list[dict[str, str]] = []
-    subs = dels = ins = hits = 0
-    i, j = n, m
-    while i > 0 or j > 0:
-        op = bp[i][j]
-        if op == "ok":
-            hits += 1
-            alignment.append({"op": "ok", "ref": ref_items[i - 1], "hyp": hyp_items[j - 1]})
-            i -= 1
-            j -= 1
-        elif op == "sub":
-            subs += 1
-            alignment.append({"op": "sub", "ref": ref_items[i - 1], "hyp": hyp_items[j - 1]})
-            i -= 1
-            j -= 1
-        elif op == "del":
-            dels += 1
-            alignment.append({"op": "del", "ref": ref_items[i - 1], "hyp": ""})
-            i -= 1
-        else:
-            ins += 1
-            alignment.append({"op": "ins", "ref": "", "hyp": hyp_items[j - 1]})
-            j -= 1
-
-    alignment.reverse()
-    return subs, dels, ins, hits, alignment
-
-
-def compute_text_metrics(reference: str, hypothesis: str) -> Optional[dict[str, Any]]:
-    """Compute WER, CER, MER, Word Accuracy, and word alignment against reference."""
-    norm_ref = normalize_text(reference)
-    if not norm_ref:
-        return None
-    norm_hyp = normalize_text(hypothesis)
-
-    ref_words = norm_ref.split()
-    hyp_words = norm_hyp.split()
-    subs, dels, ins, hits, word_alignment = _levenshtein_align(ref_words, hyp_words)
-
-    ref_word_count = len(ref_words)
-    wer = (subs + dels + ins) / ref_word_count
-    mer_denom = hits + subs + dels + ins
-    mer = ((subs + dels + ins) / mer_denom) if mer_denom > 0 else 0.0
-
-    ref_chars = list(norm_ref)
-    hyp_chars = list(norm_hyp)
-    c_subs, c_dels, c_ins, _, _ = _levenshtein_align(ref_chars, hyp_chars)
-    cer = (c_subs + c_dels + c_ins) / len(ref_chars)
-
-    return {
-        "normalized_ref": norm_ref,
-        "normalized_hyp": norm_hyp,
-        "wer_pct": round(wer * 100.0, 2),
-        "cer_pct": round(cer * 100.0, 2),
-        "mer_pct": round(mer * 100.0, 2),
-        "word_accuracy_pct": round(max(0.0, 1.0 - wer) * 100.0, 2),
-        "substitutions": subs,
-        "deletions": dels,
-        "insertions": ins,
-        "hits": hits,
-        "ref_words": ref_word_count,
-        "hyp_words": len(hyp_words),
-        "word_alignment": word_alignment,
-    }
-
-
-def compute_audio_metrics(audio_48k: np.ndarray, sample_rate: int = 48000) -> dict[str, float]:
-    """Estimate global RMS, noise floor, speech level, and SNR (dB) on 48 kHz audio."""
-    rms_dbfs = round(float(20.0 * np.log10(np.sqrt(np.mean(audio_48k**2)) + 1e-12)), 2)
-    frame_len = int(sample_rate * 0.02)
-    n_frames = len(audio_48k) // frame_len if frame_len > 0 else 0
-
-    if n_frames >= 1:
-        frames = audio_48k[: n_frames * frame_len].reshape(n_frames, frame_len)
-        frame_rms = np.sqrt(np.mean(frames**2, axis=1)) + 1e-12
-        frame_dbfs = 20.0 * np.log10(frame_rms)
-        noise_floor_dbfs = round(float(np.percentile(frame_dbfs, 15)), 2)
-        speech_level_dbfs = round(float(np.percentile(frame_dbfs, 90)), 2)
-        est_snr_db = round(speech_level_dbfs - noise_floor_dbfs, 2)
-    else:
-        noise_floor_dbfs = rms_dbfs
-        speech_level_dbfs = rms_dbfs
-        est_snr_db = 0.0
-
-    return {
-        "rms_dbfs": rms_dbfs,
-        "noise_floor_dbfs": noise_floor_dbfs,
-        "speech_level_dbfs": speech_level_dbfs,
-        "est_snr_db": est_snr_db,
-    }
+overlay_hub = OverlayHub()
 
 
 def _attach_run_metrics(
@@ -260,7 +125,7 @@ def _attach_run_metrics(
     reference_text: str,
     audio_metrics: dict[str, float],
 ) -> None:
-    """Attach efficiency, signal, and optional reference-text metrics to a model result."""
+    """Attach efficiency, signal, and optional reference-text metrics to an eval result."""
     total_s = result["total_ms"] / 1000.0
     result["rtf"] = round(total_s / duration_s, 3) if duration_s > 0 else None
     result["speedup_x"] = round(duration_s / total_s, 2) if total_s > 0 else None
@@ -271,78 +136,80 @@ def _attach_run_metrics(
     result["text_metrics"] = compute_text_metrics(reference_text, result["text"])
 
 
-def transcribe_audio(
-    model: WhisperModel, audio_16k: np.ndarray, language: Optional[str]
+def _run_df_eval(
+    whisper_model: Any,
+    audio_48k: np.ndarray,
+    raw_metrics: dict[str, float],
+    lang_arg: Optional[str],
+    duration_s: float,
+    ref_clean: str,
 ) -> dict[str, Any]:
-    """Run Faster-Whisper transcription on 16 kHz mono float32 audio and measure timing."""
-    start = time.perf_counter()
-    segments_iter, info = model.transcribe(audio_16k, language=language or None)
-    segments = []
-    text_parts = []
-    logprobs = []
-    no_speech_probs = []
-    comp_ratios = []
-
-    for seg in segments_iter:
-        seg_text = seg.text.strip()
-        avg_lp = float(getattr(seg, "avg_logprob", 0.0))
-        no_sp = float(getattr(seg, "no_speech_prob", 0.0))
-        comp_r = float(getattr(seg, "compression_ratio", 0.0))
-        logprobs.append(avg_lp)
-        no_speech_probs.append(no_sp)
-        comp_ratios.append(comp_r)
-        segments.append(
-            {
-                "start": round(float(seg.start), 2),
-                "end": round(float(seg.end), 2),
-                "text": seg_text,
-                "avg_logprob": round(avg_lp, 4),
-                "no_speech_prob": round(no_sp, 4),
-                "compression_ratio": round(comp_r, 3),
-            }
-        )
-        if seg_text:
-            text_parts.append(seg_text)
-    transcribe_ms = round((time.perf_counter() - start) * 1000.0, 1)
-
-    full_text = " ".join(text_parts).strip()
-    norm_full = normalize_text(full_text)
-    word_count = len(norm_full.split()) if norm_full else 0
-
-    return {
-        "text": full_text,
-        "language": getattr(info, "language", None),
-        "language_probability": round(float(getattr(info, "language_probability", 0.0)), 4),
-        "segments": segments,
-        "transcribe_ms": transcribe_ms,
-        "avg_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
-        "avg_no_speech_prob": (
-            round(sum(no_speech_probs) / len(no_speech_probs), 4)
-            if no_speech_probs
-            else None
-        ),
-        "avg_compression_ratio": (
-            round(sum(comp_ratios) / len(comp_ratios), 3) if comp_ratios else None
-        ),
-        "word_count": word_count,
-    }
+    """Run DeepFilterNet3 + Faster-Whisper evaluation branch."""
+    clean_48k_np, denoise_ms = denoise_48k(audio_48k)
+    df_metrics = compute_audio_metrics(clean_48k_np, 48000)
+    df_metrics["noise_reduction_db"] = round(
+        raw_metrics["noise_floor_dbfs"] - df_metrics["noise_floor_dbfs"], 2
+    )
+    df_metrics["snr_gain_db"] = round(
+        df_metrics["est_snr_db"] - raw_metrics["est_snr_db"], 2
+    )
+    clean_16k = resample_audio(clean_48k_np, 48000, 16000)
+    df_out = transcribe_audio(whisper_model, clean_16k, lang_arg, streaming=False)
+    df_out["denoise_ms"] = denoise_ms
+    df_out["total_ms"] = round(denoise_ms + df_out["transcribe_ms"], 1)
+    df_out["denoised_audio_url"] = float32_to_wav_data_url(clean_48k_np, 48000)
+    _attach_run_metrics(df_out, duration_s, ref_clean, df_metrics)
+    return df_out
 
 
 @app.get("/")
-def serve_index() -> FileResponse:
-    """Serve the simplistic HTML testing page."""
-    return FileResponse(Path(__file__).parent / "index.html")
+def serve_live_caption() -> FileResponse:
+    """Serve the primary real-time LiveCaption web application."""
+    return FileResponse(FRONTEND_DIR / "index.html")
+
+
+@app.get("/overlay")
+def serve_overlay() -> FileResponse:
+    """Serve the frameless OBS / floating live caption overlay."""
+    return FileResponse(FRONTEND_DIR / "overlay.html")
+
+
+@app.get("/eval")
+def serve_eval() -> FileResponse:
+    """Serve the A/B WER/CER/SNR evaluation lab page."""
+    return FileResponse(FRONTEND_DIR / "eval.html")
+
+
+@app.get("/favicon.ico")
+def serve_favicon() -> Response:
+    """Serve an inline SVG favicon to prevent browser 404 noise."""
+    return Response(content=FAVICON_SVG, media_type="image/svg+xml")
 
 
 @app.get("/api/status")
 def get_status() -> dict[str, Any]:
-    """Return available Whisper sizes and current loaded model status."""
+    """Return runtime status, loaded engines, and live streaming defaults."""
+    try:
+        find_ffmpeg()
+        ffmpeg_ok = True
+    except FileNotFoundError:
+        ffmpeg_ok = False
     return {
-        "default_model_size": DEFAULT_MODEL_SIZE,
-        "available_model_sizes": VALID_MODEL_SIZES,
-        "loaded_whisper_models": list(_whisper_models.keys()),
-        "deepfilter_loaded": _df_bundle is not None,
         "device": "cpu",
+        "cpu_threads": CPU_THREADS,
+        "default_engine": "auto",
+        "engine_by_language": ENGINE_BY_LANGUAGE,
+        "available_engines": list(ALL_ENGINES),
+        "streaming_engines_loaded": get_loaded_streaming_engines(),
+        "streaming_engine_loaded": is_default_streaming_loaded(),
+        "default_live_model": DEFAULT_LIVE_MODEL,
+        "default_eval_model": DEFAULT_EVAL_MODEL,
+        "available_model_sizes": VALID_MODEL_SIZES,
+        "loaded_whisper_models": get_loaded_whisper_sizes(),
+        "deepfilter_loaded": is_deepfilter_loaded(),
+        "vad_engine": "silero-vad",
+        "ffmpeg_available": ffmpeg_ok,
+        "active_overlay_clients": overlay_hub.client_count(),
     }
 
 
@@ -350,91 +217,155 @@ def get_status() -> dict[str, Any]:
 async def transcribe_endpoint(
     audio: UploadFile = File(...),
     mode: str = Form("both"),
-    model_size: str = Form(DEFAULT_MODEL_SIZE),
+    model_size: str = Form(DEFAULT_EVAL_MODEL),
     language: str = Form(""),
     reference_text: str = Form(""),
+    synthetic_noise_snr: str = Form(""),
+    noise_type: str = Form("pink"),
 ) -> dict[str, Any]:
-    """Run Faster-Whisper and/or Faster-Whisper + DeepFilterNet3 on uploaded audio."""
+    """Run batch Faster-Whisper and/or DeepFilterNet3 evaluation on uploaded audio."""
     if mode not in VALID_MODES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid mode '{mode}'. Valid options: {', '.join(sorted(VALID_MODES))}.",
-        )
+        raise HTTPException(status_code=400, detail=f"Invalid mode '{mode}'.")
+    if model_size not in VALID_MODEL_SIZES:
+        raise HTTPException(status_code=400, detail=f"Invalid model_size '{model_size}'.")
+    if noise_type not in VALID_NOISE_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid noise_type '{noise_type}'.")
 
     raw_bytes = await audio.read()
     suffix = Path(audio.filename or "recording.webm").suffix
     lang_arg = language.strip() or None
     ref_clean = reference_text.strip()
+    snr_arg: Optional[float] = None
+    if synthetic_noise_snr.strip() and synthetic_noise_snr.strip().lower() != "none":
+        try:
+            snr_arg = float(synthetic_noise_snr)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid synthetic_noise_snr.") from exc
 
-    with _lock:
+    try:
         audio_48k = decode_audio_to_48k_mono(raw_bytes, suffix)
-        duration_s = round(len(audio_48k) / 48000.0, 2)
-        raw_audio_url = float32_to_wav_data_url(audio_48k, 48000)
-        raw_audio_metrics = compute_audio_metrics(audio_48k, 48000)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (FileNotFoundError, RuntimeError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    if snr_arg is not None:
+        audio_48k = add_synthetic_noise(audio_48k, snr_arg, noise_type=noise_type)
+
+    with _eval_lock:
+        duration_s = round(len(audio_48k) / 48000.0, 2)
+        raw_url = float32_to_wav_data_url(audio_48k, 48000)
+        raw_metrics = compute_audio_metrics(audio_48k, 48000)
         whisper_model = get_whisper_model(model_size)
 
-        faster_whisper_res: Optional[dict[str, Any]] = None
-        faster_whisper_df_res: Optional[dict[str, Any]] = None
-
+        fw_res: Optional[dict[str, Any]] = None
+        df_res: Optional[dict[str, Any]] = None
         if mode in ("both", "faster_whisper"):
-            audio_16k = (
-                torchaudio.functional.resample(
-                    torch.from_numpy(audio_48k).unsqueeze(0), 48000, 16000
-                )
-                .squeeze(0)
-                .numpy()
-            )
-            fw_out = transcribe_audio(whisper_model, audio_16k, lang_arg)
-            fw_out["total_ms"] = fw_out["transcribe_ms"]
-            _attach_run_metrics(fw_out, duration_s, ref_clean, dict(raw_audio_metrics))
-            faster_whisper_res = fw_out
-
+            fw_res = transcribe_audio(whisper_model, resample_audio(audio_48k, 48000, 16000), lang_arg)
+            fw_res["total_ms"] = fw_res["transcribe_ms"]
+            _attach_run_metrics(fw_res, duration_s, ref_clean, dict(raw_metrics))
         if mode in ("both", "faster_whisper_df"):
-            df_model, df_state = get_deepfilter()
-            audio_tensor = torch.from_numpy(audio_48k.copy()).unsqueeze(0)
+            df_res = _run_df_eval(whisper_model, audio_48k, raw_metrics, lang_arg, duration_s, ref_clean)
 
-            df_start = time.perf_counter()
-            clean_48k = enhance(df_model, df_state, audio_tensor)
-            denoise_ms = round((time.perf_counter() - df_start) * 1000.0, 1)
+    return {
+        "duration_s": duration_s,
+        "model_size": model_size,
+        "mode": mode,
+        "reference_text": ref_clean,
+        "synthetic_noise_snr": snr_arg,
+        "noise_type": noise_type if snr_arg is not None else None,
+        "raw_audio_url": raw_url,
+        "raw_audio_metrics": raw_metrics,
+        "faster_whisper": fw_res,
+        "faster_whisper_df": df_res,
+    }
 
-            clean_48k_np = clean_48k.detach().squeeze(0).cpu().numpy()
-            denoised_audio_url = float32_to_wav_data_url(clean_48k_np, 48000)
-            denoised_audio_metrics = compute_audio_metrics(clean_48k_np, 48000)
-            denoised_audio_metrics["noise_reduction_db"] = round(
-                raw_audio_metrics["noise_floor_dbfs"]
-                - denoised_audio_metrics["noise_floor_dbfs"],
-                2,
-            )
-            denoised_audio_metrics["snr_gain_db"] = round(
-                denoised_audio_metrics["est_snr_db"] - raw_audio_metrics["est_snr_db"],
-                2,
-            )
 
-            clean_16k_np = (
-                torchaudio.functional.resample(clean_48k.detach().cpu(), 48000, 16000)
-                .squeeze(0)
-                .numpy()
-                .astype(np.float32)
-            )
-            df_out = transcribe_audio(whisper_model, clean_16k_np, lang_arg)
-            df_out["denoise_ms"] = denoise_ms
-            df_out["total_ms"] = round(denoise_ms + df_out["transcribe_ms"], 1)
-            df_out["denoised_audio_url"] = denoised_audio_url
-            _attach_run_metrics(df_out, duration_s, ref_clean, denoised_audio_metrics)
-            faster_whisper_df_res = df_out
+async def _handle_control_message(
+    session: StreamingSession, payload: dict[str, Any], emit_event: Any
+) -> None:
+    """Process a JSON control message received over /ws/caption."""
+    msg_type = payload.get("type")
+    if msg_type == "start":
+        session.config.update(payload)
+        await session.reset_session()
+        await session.prepare_models()
+    elif msg_type == "config":
+        prev_eng = session.config.resolved_engine()
+        prev_mode = session.config.denoise_mode
+        session.config.update(payload)
+        new_eng = session.config.resolved_engine()
+        needs_load = (new_eng != prev_eng) or (
+            prev_mode == "off" and session.config.denoise_mode != "off" and not is_deepfilter_loaded()
+        )
+        if needs_load:
+            await session.prepare_models()
+        else:
+            await emit_event({
+                "type": "status",
+                "state": "ready",
+                "message": f"Updated ({new_eng}).",
+                "engine": new_eng,
+                "denoise_mode": session.config.denoise_mode,
+            })
+    elif msg_type == "stop":
+        await session.flush_and_stop()
+        await emit_event({"type": "status", "state": "stopped", "message": "Stopped."})
+    elif msg_type == "clear":
+        await session.reset_session()
+        await overlay_hub.broadcast({"type": "clear"})
 
-        return {
-            "duration_s": duration_s,
-            "model_size": model_size,
-            "mode": mode,
-            "reference_text": ref_clean,
-            "raw_audio_url": raw_audio_url,
-            "raw_audio_metrics": raw_audio_metrics,
-            "faster_whisper": faster_whisper_res,
-            "faster_whisper_df": faster_whisper_df_res,
-        }
+
+@app.websocket("/ws/caption")
+async def caption_websocket(websocket: WebSocket) -> None:
+    """Real-time audio streaming WebSocket endpoint for LiveCaption."""
+    await websocket.accept()
+    send_lock = asyncio.Lock()
+    client_open = True
+
+    async def emit_event(event: dict[str, Any]) -> None:
+        if not client_open:
+            return
+        try:
+            async with send_lock:
+                await websocket.send_json(event)
+        except Exception as exc:
+            logger.debug("Caption WebSocket send failed: %s", exc)
+        await overlay_hub.broadcast(event)
+
+    session = StreamingSession(emit_event)
+    try:
+        while True:
+            msg = await websocket.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            if msg.get("bytes") is not None:
+                await session.process_audio(msg["bytes"])
+            elif msg.get("text") is not None:
+                payload = json.loads(msg["text"])
+                await _handle_control_message(session, payload, emit_event)
+    except WebSocketDisconnect:
+        logger.debug("Caption WebSocket disconnected.")
+    except Exception as exc:
+        logger.exception("Caption WebSocket error")
+        await emit_event({"type": "error", "message": str(exc)})
+    finally:
+        client_open = False
+        await session.close()
+
+
+@app.websocket("/ws/overlay")
+async def overlay_websocket(websocket: WebSocket) -> None:
+    """Read-only WebSocket feed mirroring live captions to OBS / floating overlays."""
+    await overlay_hub.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        logger.debug("Overlay WebSocket disconnected.")
+    finally:
+        overlay_hub.disconnect(websocket)
 
 
 if __name__ == "__main__":
-    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)

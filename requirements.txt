@@ -3,8 +3,12 @@ torch==2.1.2+cpu
 torchaudio==2.1.2+cpu
 numpy>=1.22,<2.0
 faster-whisper
+moonshine-voice
+sherpa-onnx
 deepfilternet==0.5.6
+silero-vad
+onnxruntime
 sounddevice
 fastapi
-uvicorn
+uvicorn[standard]
 python-multipart
