@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pelatih Presentasi</title>
+  <meta name="description" content="Latihan presentasi dengan umpan balik langsung: tempo bicara, waktu, dan poin yang sudah disebut.">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-screen="setup">
+  <header class="top">
+    <span class="brand">Pelatih Presentasi</span>
+    <ol class="steps" aria-label="Tahap latihan">
+      <li data-step="setup">Siapkan</li>
+      <li data-step="live">Latihan</li>
+      <li data-step="result">Hasil</li>
+    </ol>
+  </header>
+
+  <p class="notice">Suaramu diproses di perangkat ini dan tidak dikirim ke mana pun.</p>
+
+  <main>
+    <section id="setup" aria-labelledby="setupTitle">
+      <h1 id="setupTitle" tabindex="-1">Apa saja yang harus kamu sampaikan?</h1>
+      <p class="lead">Tulis satu poin per kartu. Kartu akan tercentang begitu salah satu kata kuncinya kamu ucapkan.</p>
+
+      <form id="form" novalidate>
+        <div class="basics">
+          <label class="field grow">Judul presentasi
+            <input id="talkTitle" maxlength="80">
+          </label>
+          <label class="field">Target waktu
+            <select id="target">
+              <option value="60">1 menit</option>
+              <option value="120">2 menit</option>
+              <option value="180">3 menit</option>
+              <option value="300">5 menit</option>
+              <option value="420">7 menit</option>
+              <option value="600">10 menit</option>
+              <option value="900">15 menit</option>
+            </select>
+          </label>
+          <label class="field">Bahasa presentasi
+            <select id="language">
+              <option value="id">Indonesia</option>
+              <option value="en">Inggris</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="cards" class="cards"></div>
+
+        <details class="script">
+          <summary>Pengenal suara</summary>
+          <div class="basics">
+            <label class="field">Model
+              <select id="size">
+                <option value="auto">Otomatis</option>
+                <option value="small">Whisper Small, lebih akurat</option>
+                <option value="base">Whisper Base, lebih cepat</option>
+              </select>
+            </label>
+            <label class="field">Jalankan di
+              <select id="where">
+                <option value="auto">Otomatis</option>
+                <option value="gpu">Browser, GPU</option>
+                <option value="cpu">Browser, CPU</option>
+              </select>
+            </label>
+          </div>
+          <p>Otomatis memakai Whisper di Python kalau terpasang, dan di browser kalau tidak. Modelnya diunduh sekali saat pertama dipakai.</p>
+        </details>
+
+        <p id="formError" class="error" role="alert" hidden></p>
+        <button class="primary" type="submit">Mulai latihan</button>
+      </form>
+    </section>
+
+    <section id="live" aria-labelledby="liveTitle" hidden>
+      <h1 id="liveTitle" class="live-title" tabindex="-1"></h1>
+
+      <div id="prep" class="prep">
+        <p id="prepText" class="prep-text" role="status"></p>
+        <div class="bar"><i id="prepBar"></i></div>
+        <p id="prepNote" class="label"></p>
+        <div class="controls"><button id="cancel" type="button" class="secondary">Batal</button></div>
+      </div>
+
+      <div id="recording" hidden>
+        <div class="stage">
+          <div class="gauges">
+            <div id="clockBox">
+              <p class="label">Waktu</p>
+              <p class="clock"><span id="clock">0:00</span><small id="clockTarget"></small></p>
+              <div class="bar" aria-hidden="true"><i id="clockBar"></i></div>
+            </div>
+            <div id="paceBox">
+              <p class="label">Tempo</p>
+              <p class="pace"><span id="pace">–</span><small>kata/menit</small></p>
+              <div class="meter" aria-hidden="true"><i class="zone"></i><i id="needle"></i></div>
+              <p id="paceText" class="pace-text" role="status"></p>
+            </div>
+          </div>
+          <div>
+            <p class="label" id="liveCount"></p>
+            <ul id="liveCards" class="live-cards"></ul>
+          </div>
+        </div>
+        <div class="mic"><span id="micText" class="label">Mikrofon</span><span class="bar" aria-hidden="true"><i id="micBar"></i></span></div>
+        <p class="caption" id="caption"></p>
+        <div class="controls">
+          <button id="pause" type="button" class="secondary">Jeda</button>
+          <button id="stop" type="button" class="primary">Selesai</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="result" aria-labelledby="resultTitle" hidden>
+      <h1 id="resultTitle" tabindex="-1"></h1>
+      <p id="resultError" class="error" role="alert" hidden></p>
+      <dl id="facts" class="facts"></dl>
+
+      <h2>Poin yang kamu siapkan</h2>
+      <ul id="resultCards" class="cards"></ul>
+
+      <h2>Tempo bicara</h2>
+      <p id="paceSummary" class="lead"></p>
+      <figure id="chartBox">
+        <div id="chart" class="chart"></div>
+        <figcaption>Kata per menit sepanjang latihan.</figcaption>
+        <details class="table"><summary>Lihat sebagai tabel</summary><div id="chartTable"></div></details>
+      </figure>
+
+      <h2>Transkrip</h2>
+      <p id="transcriptNote" class="lead"></p>
+      <audio id="audio" controls preload="metadata"></audio>
+      <ol id="transcript" class="transcript"></ol>
+
+      <details class="table"><summary>Data teknis</summary><dl id="technical" class="technical"></dl></details>
+
+      <div class="controls">
+        <button id="again" type="button" class="primary">Latihan lagi</button>
+        <button id="edit" type="button" class="secondary">Ubah persiapan</button>
+        <a id="saveAudio" class="text-button" download="latihan.wav">Unduh rekaman</a>
+        <button id="saveData" type="button" class="text-button">Unduh data latihan</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
