@@ -4,6 +4,7 @@ import base64
 import io
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -32,6 +33,28 @@ _whisper_models: dict[str, WhisperModel] = {}
 _df_bundle: Optional[tuple[Any, Any]] = None
 
 
+def resolve_ffmpeg_executable() -> Optional[str]:
+    """Find an ffmpeg binary via env var, PATH, or imageio-ffmpeg if installed."""
+    env_path = os.environ.get("FFMPEG_PATH", "").strip()
+    if env_path and Path(env_path).is_file():
+        return env_path
+
+    which_path = shutil.which("ffmpeg")
+    if which_path:
+        return which_path
+
+    try:
+        import imageio_ffmpeg  # type: ignore
+
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and Path(exe).is_file():
+            return exe
+    except Exception:
+        pass
+
+    return None
+
+
 def get_whisper_model(size: str) -> WhisperModel:
     """Validate and lazily load a cached Faster-Whisper CPU model."""
     if size not in VALID_MODEL_SIZES:
@@ -58,7 +81,17 @@ def decode_audio_to_48k_mono(raw_bytes: bytes, suffix: str) -> np.ndarray:
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
 
-    safe_suffix = suffix if suffix and suffix.startswith(".") else ".audio"
+    ffmpeg_exe = resolve_ffmpeg_executable()
+    if not ffmpeg_exe:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "ffmpeg executable was not found on PATH. Install ffmpeg, restart your terminal/server, "
+                "or set FFMPEG_PATH to the ffmpeg binary."
+            ),
+        )
+
+    safe_suffix = suffix if suffix and suffix.startswith(".") else ".webm"
     tmp_path: Optional[str] = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=safe_suffix) as tmp:
@@ -67,7 +100,7 @@ def decode_audio_to_48k_mono(raw_bytes: bytes, suffix: str) -> np.ndarray:
 
         proc = subprocess.run(
             [
-                "ffmpeg",
+                ffmpeg_exe,
                 "-y",
                 "-i",
                 tmp_path,
@@ -87,7 +120,7 @@ def decode_audio_to_48k_mono(raw_bytes: bytes, suffix: str) -> np.ndarray:
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=500,
-            detail="ffmpeg executable was not found on PATH.",
+            detail=f"ffmpeg executable '{ffmpeg_exe}' could not be launched.",
         ) from exc
     finally:
         if tmp_path and os.path.exists(tmp_path):
@@ -98,8 +131,8 @@ def decode_audio_to_48k_mono(raw_bytes: bytes, suffix: str) -> np.ndarray:
 
     if proc.returncode != 0:
         err_text = proc.stderr.decode("utf-8", errors="replace").strip()
-        last_line = err_text.splitlines()[-1] if err_text else "Unknown ffmpeg error"
-        raise HTTPException(status_code=400, detail=f"Failed to decode audio: {last_line}")
+        tail = " | ".join(err_text.splitlines()[-3:]) if err_text else "Unknown ffmpeg error"
+        raise HTTPException(status_code=400, detail=f"Failed to decode audio: {tail}")
 
     audio = np.frombuffer(proc.stdout, dtype=np.float32).copy()
     if audio.size == 0:
@@ -336,12 +369,15 @@ def serve_index() -> FileResponse:
 
 @app.get("/api/status")
 def get_status() -> dict[str, Any]:
-    """Return available Whisper sizes and current loaded model status."""
+    """Return available Whisper sizes, ffmpeg availability, and loaded model status."""
+    ffmpeg_path = resolve_ffmpeg_executable()
     return {
         "default_model_size": DEFAULT_MODEL_SIZE,
         "available_model_sizes": VALID_MODEL_SIZES,
         "loaded_whisper_models": list(_whisper_models.keys()),
         "deepfilter_loaded": _df_bundle is not None,
+        "ffmpeg_available": ffmpeg_path is not None,
+        "ffmpeg_path": ffmpeg_path,
         "device": "cpu",
     }
 
@@ -380,7 +416,7 @@ async def transcribe_endpoint(
         if mode in ("both", "faster_whisper"):
             audio_16k = (
                 torchaudio.functional.resample(
-                    torch.from_numpy(audio_48k).unsqueeze(0), 48000, 16000
+                    torch.from_numpy(audio_48k).contiguous().unsqueeze(0), 48000, 16000
                 )
                 .squeeze(0)
                 .numpy()
@@ -392,7 +428,7 @@ async def transcribe_endpoint(
 
         if mode in ("both", "faster_whisper_df"):
             df_model, df_state = get_deepfilter()
-            audio_tensor = torch.from_numpy(audio_48k.copy()).unsqueeze(0)
+            audio_tensor = torch.from_numpy(audio_48k.copy()).contiguous().unsqueeze(0)
 
             df_start = time.perf_counter()
             clean_48k = enhance(df_model, df_state, audio_tensor)
@@ -412,7 +448,9 @@ async def transcribe_endpoint(
             )
 
             clean_16k_np = (
-                torchaudio.functional.resample(clean_48k.detach().cpu(), 48000, 16000)
+                torchaudio.functional.resample(
+                    clean_48k.detach().cpu().contiguous(), 48000, 16000
+                )
                 .squeeze(0)
                 .numpy()
                 .astype(np.float32)
