@@ -22,7 +22,7 @@ The Talking Page transcribes speech from a microphone, a Chrome tab, both source
 | `backend/realtime.py`, `backend/whisper_runtime.py` | FastAPI routes, streaming and file transcription, and CPU or CUDA configuration | No |
 | `app_pt2.py`, `requirements.txt` | Local FastAPI launcher and Python dependencies | No |
 | `scripts/deploy_static_space.py` | Packages the six frontend assets and generates a Space-specific `README.md` with Hugging Face metadata | Generated README only |
-| `notebooks/`, `Final project form.docx` | Report experiments and original course requirements | No |
+| `notebooks/` | Report experiments | No |
 
 The GitHub repository contains the source for both run modes. The deployment script publishes the six listed frontend assets and the generated README to the Space repository root. It writes the deployment folder and ZIP to `dist/`. Git excludes generated releases, the local virtual environment, and Python caches.
 

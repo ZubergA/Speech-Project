@@ -14,6 +14,9 @@ build/
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
 
+# Local course reference
+/Final project form.docx
+
 # Environment variables & local secrets
 .env
 .env.*
