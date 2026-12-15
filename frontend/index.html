@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>The Talking Page</title>
+  <link rel="stylesheet" href="./styles.css?v=transcript-panel">
+  <script src="./runtime.js" defer></script>
+  <script src="./script.js?v=transcript-panel" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to transcription</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>The Talking Page</div>
+      <a id="standalone" href="/" target="_blank" rel="noopener" hidden>Open in a new tab</a>
+    </div>
+  </header>
+
+  <div class="workspace-layout">
+    <aside class="session-sidebar" aria-labelledby="sessionsHeading">
+      <button id="newSession" class="new-session" type="button" disabled><span aria-hidden="true">+</span> New Session</button>
+      <div class="history-header">
+        <h2 id="sessionsHeading">Session History</h2>
+        <span id="sessionCount" class="session-count"></span>
+        <button id="toggleHistory" class="history-toggle" type="button" aria-expanded="false" aria-controls="sessions">Show History</button>
+      </div>
+      <nav id="sessions" aria-label="Session History"></nav>
+      <div class="sidebar-footer">
+        <button id="openEvaluation" class="secondary" type="button" aria-haspopup="dialog" aria-controls="evaluationDialog" disabled><span class="icon icon-chart" aria-hidden="true"></span>Evaluate Current Session</button>
+      </div>
+    </aside>
+
+    <main id="workspace" class="workspace">
+      <header class="workspace-header">
+        <div class="session-heading">
+          <label for="sessionTitle" class="eyebrow">Session Name</label>
+          <h1><input id="sessionTitle" maxlength="100" value="New Session" autocomplete="off"></h1>
+        </div>
+        <button id="renameSession" class="secondary rename" type="button" disabled><span class="icon icon-pencil" aria-hidden="true"></span>Rename</button>
+      </header>
+
+      <section class="card capture" aria-labelledby="captureHeading">
+        <div class="capture-monitor">
+          <div class="monitor-content">
+            <div class="monitor-header">
+              <h2 id="captureHeading">Audio Capture</h2>
+              <div class="status" id="status" role="status">Ready to record</div>
+            </div>
+            <div class="signal-display">
+              <canvas id="waveform" width="960" height="90" aria-hidden="true"></canvas>
+            </div>
+            <div class="monitor-footer">
+              <span id="captureActivity">Audio idle</span>
+              <output id="captureClock" aria-label="Session duration" role="timer" aria-live="off">00:00</output>
+            </div>
+          </div>
+        </div>
+        <div class="capture-controls">
+          <fieldset>
+            <legend class="eyebrow">Audio Source</legend>
+            <div class="source-options">
+              <label><input type="radio" name="source" value="mic" checked><span class="source-tile"><i class="icon icon-mic" aria-hidden="true"></i>Microphone</span></label>
+              <label><input type="radio" name="source" value="tab"><span class="source-tile"><i class="icon icon-tab" aria-hidden="true"></i>Chrome Tab</span></label>
+              <label><input type="radio" name="source" value="mix" aria-label="Microphone and Chrome Tab"><span class="source-tile"><i class="icon icon-mix" aria-hidden="true"></i>Mic + Tab</span></label>
+              <label><input type="radio" name="source" value="file"><span class="source-tile"><i class="icon icon-upload" aria-hidden="true"></i>Upload a File</span></label>
+            </div>
+          </fieldset>
+          <div id="fileRow" class="file-drop" hidden>
+            <label for="fileInput">Select an audio or video file</label>
+            <p id="fileHelp" class="muted">Drop a file here or use the file picker.</p>
+            <input id="fileInput" type="file" aria-describedby="fileHelp" accept="audio/*,video/*,.wav,.mp3,.m4a,.opus,.oga,.flac,.webm,.mp4,.mkv">
+          </div>
+          <div class="capture-actions">
+            <p id="captureHelp" class="muted"></p>
+            <button id="start" type="button" class="primary" disabled><span class="record-dot" aria-hidden="true"></span><span id="startLabel">Start Transcription</span></button>
+            <button id="stop" type="button" class="stop" hidden><span class="stop-square" aria-hidden="true"></span>Stop Recording</button>
+          </div>
+          <details class="settings">
+            <summary>Transcription Settings</summary>
+            <div class="settings-fields">
+              <div class="model-field"><div>Model</div><output id="model">Whisper Tiny</output></div>
+              <label>Language<select id="language"><option value="">Automatic Detection</option><option value="id">Indonesian</option><option value="en" selected>English</option></select></label>
+              <label id="browserDeviceField" hidden>Inference Device<select id="browserDevice"><option value="cpu">CPU (WebAssembly)</option><option value="gpu">GPU (WebGPU, if available)</option></select></label>
+              <label class="checkbox"><input id="denoise" type="checkbox"> <span id="denoiseLabel">Reduce Noise (DeepFilterNet3)</span></label>
+            </div>
+            <p id="engineStatus" class="muted" role="status" hidden></p>
+          </details>
+        </div>
+      </section>
+
+      <div class="transcript-toolbar" aria-label="Transcript controls">
+        <div class="transcript-views" role="group" aria-label="Transcript view">
+          <button type="button" data-view="timeline" aria-pressed="true" aria-controls="timelineCard">Timeline</button>
+          <button type="button" data-view="full" aria-pressed="false" aria-controls="fullCard">Full Transcript</button>
+        </div>
+        <button id="followTranscript" class="secondary" type="button" aria-pressed="true" hidden>Follow Live</button>
+      </div>
+      <div id="transcriptGrid" class="transcript-grid" data-view="timeline">
+        <section id="timelineCard" class="card transcript" aria-labelledby="timelineHeading">
+          <header class="panel-header">
+            <div>
+              <div class="timeline-title">
+                <h2 id="timelineHeading">Timeline</h2>
+                <span class="latency-badge" title="Delay from the end of the audio window to the latest transcription result">Live latency <span id="liveLatency">—</span></span>
+              </div>
+              <p id="segmentCount" class="muted">0 segments</p>
+            </div>
+            <label class="search"><span class="sr-only">Search for a word or phrase</span><span class="icon icon-search" aria-hidden="true"></span><input id="search" type="search" placeholder="Find in timeline" disabled></label>
+          </header>
+          <div id="searchResults" class="search-results" hidden></div>
+          <div id="timeline" class="panel-body" tabindex="0" role="region" aria-label="Timestamped transcript"></div>
+        </section>
+        <section id="fullCard" class="card transcript" aria-labelledby="paragraphHeading">
+          <header class="panel-header">
+            <div><h2 id="paragraphHeading">Full Transcript</h2><p class="muted">Paragraph view</p></div>
+            <button id="copy" type="button" class="secondary" disabled><span class="icon icon-copy" aria-hidden="true"></span>Copy Transcript</button>
+          </header>
+          <div id="paragraphs" class="panel-body prose" tabindex="0" role="region" aria-label="Transcript paragraphs"></div>
+        </section>
+      </div>
+
+      <section id="playback" class="card playback" aria-label="Audio Playback" hidden>
+        <div><h2>Session Audio</h2><div class="audio-actions"><a id="downloadAudio" download="session-audio.wav">Download Audio</a><a id="downloadClean" download="filtered-session-audio.wav" hidden>Download Filtered Audio</a></div></div>
+        <audio id="audio" controls preload="metadata"></audio>
+      </section>
+      <div id="feedback" class="feedback" role="status" aria-atomic="true"></div>
+    </main>
+
+    <dialog id="evaluationDialog" class="menu-dialog" aria-labelledby="evaluationHeading">
+      <header class="panel-header"><h2 id="evaluationHeading">Session Evaluation</h2><form method="dialog"><button class="secondary">Close</button></form></header>
+      <div class="dialog-body evaluation">
+        <p id="performance" class="muted">Session metrics appear when transcription is complete.</p>
+        <label for="reference">Reference transcript for WER, CER, and MER</label>
+        <textarea id="reference" rows="3" placeholder="Paste the reference transcript"></textarea>
+        <div class="evaluation-actions"><button id="evaluate" type="button" class="primary" disabled>Calculate Metrics</button><button id="exportEvaluation" type="button" class="secondary" disabled>Download Evaluation</button></div>
+        <div id="evaluationResult" aria-live="polite"></div>
+      </div>
+    </dialog>
+  </div>
+</body>
+</html>

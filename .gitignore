@@ -29,4 +29,10 @@ Thumbs.db
 *.mp3
 *.m4a
 *.ogg
+*.oga
+*.opus
+*.aac
 *.flac
+*.webm
+*.mp4
+*.mkv
