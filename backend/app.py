@@ -1,44 +1,33 @@
-"""FastAPI server for real-time LiveCaption streaming, OBS overlay, and A/B eval."""
+"""FastAPI server for Pelatih Presentasi real-time coaching."""
 
 import asyncio
 from contextlib import asynccontextmanager
 import json
 import logging
+import os
 from pathlib import Path
 import sys
-import threading
 from typing import Any, AsyncIterator, Optional
 
-import numpy as np
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 
 BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
 
-from audio_utils import (  # noqa: E402
-    VALID_NOISE_TYPES,
-    add_synthetic_noise,
-    compute_audio_metrics,
-    decode_audio_to_48k_mono,
-    find_ffmpeg,
-    float32_to_wav_data_url,
-    resample_audio,
-)
-from metrics import compute_text_metrics  # noqa: E402
+from audio_utils import find_ffmpeg  # noqa: E402
+from coaching import PACE_BANDS, evaluate_coaching  # noqa: E402
+from metrics import compute_text_metrics, normalize_text  # noqa: E402
 from models import (  # noqa: E402
     CPU_THREADS,
-    DEFAULT_EVAL_MODEL,
     DEFAULT_LIVE_MODEL,
     VALID_MODEL_SIZES,
-    denoise_48k,
     get_loaded_whisper_sizes,
-    get_whisper_model,
     is_deepfilter_loaded,
-    transcribe_audio,
 )
 from streaming import StreamingSession  # noqa: E402
 from streaming_asr import (  # noqa: E402
@@ -48,136 +37,60 @@ from streaming_asr import (  # noqa: E402
     is_default_streaming_loaded,
     preload_default_engine,
 )
+from whisper_runtime import COMPUTE_TYPE, DEVICE  # noqa: E402
 
-VALID_MODES = {"both", "faster_whisper", "faster_whisper_df"}
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-    '<rect width="64" height="64" rx="14" fill="#0b0f14"/>'
-    '<rect x="12" y="20" width="40" height="24" rx="6" fill="#38bdf8"/>'
-    '<rect x="18" y="28" width="18" height="4" rx="2" fill="#0b0f14"/>'
-    '<rect x="18" y="35" width="28" height="4" rx="2" fill="#0b0f14"/></svg>'
+    '<rect width="64" height="64" rx="14" fill="#185b47"/>'
+    '<rect x="14" y="20" width="36" height="24" rx="6" fill="#a5e6bd"/>'
+    '<rect x="20" y="27" width="16" height="4" rx="2" fill="#185b47"/>'
+    '<rect x="20" y="34" width="24" height="4" rx="2" fill="#185b47"/></svg>'
 )
-logger = logging.getLogger("livecaption")
+logger = logging.getLogger("pelatih_presentasi")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Pre-warm default streaming ASR engine and DeepFilterNet3 on server startup."""
-    try:
-        await asyncio.to_thread(preload_default_engine)
-    except Exception as exc:
-        logger.warning("Startup model preload failed (will lazy-load on connect): %s", exc)
+    """Pre-warm default streaming ASR engines and DeepFilterNet3 unless disabled."""
+    if os.getenv("DISABLE_STARTUP_PRELOAD", "").strip().lower() not in ("1", "true", "yes"):
+        try:
+            await asyncio.to_thread(preload_default_engine)
+        except Exception as exc:
+            logger.warning("Startup model preload failed (will lazy-load on connect): %s", exc)
     yield
 
 
-app = FastAPI(title="LiveCaption — Local Noise-Robust Real-Time ASR", lifespan=lifespan)
-_eval_lock = threading.Lock()
-
-
-class OverlayHub:
-    """Broadcasts live partial, final, and clear caption events to /ws/overlay clients."""
-
-    def __init__(self) -> None:
-        self._clients: set[WebSocket] = set()
-        self._last_event: Optional[dict[str, Any]] = None
-
-    async def connect(self, ws: WebSocket) -> None:
-        """Accept an overlay client and push the latest caption state if available."""
-        await ws.accept()
-        self._clients.add(ws)
-        if self._last_event is not None:
-            try:
-                await ws.send_json(self._last_event)
-            except Exception as exc:
-                logger.debug("Overlay initial send failed: %s", exc)
-                self._clients.discard(ws)
-
-    def disconnect(self, ws: WebSocket) -> None:
-        """Remove a disconnected overlay client."""
-        self._clients.discard(ws)
-
-    async def broadcast(self, event: dict[str, Any]) -> None:
-        """Broadcast caption updates to all connected overlay sockets."""
-        if event.get("type") not in ("partial", "final", "clear"):
-            return
-        self._last_event = event
-        stale: list[WebSocket] = []
-        for client in list(self._clients):
-            try:
-                await client.send_json(event)
-            except Exception as exc:
-                logger.debug("Removing stale overlay client: %s", exc)
-                stale.append(client)
-        for client in stale:
-            self._clients.discard(client)
-
-    def client_count(self) -> int:
-        """Return active overlay WebSocket connection count."""
-        return len(self._clients)
-
-
-overlay_hub = OverlayHub()
-
-
-def _attach_run_metrics(
-    result: dict[str, Any],
-    duration_s: float,
-    reference_text: str,
-    audio_metrics: dict[str, float],
-) -> None:
-    """Attach efficiency, signal, and optional reference-text metrics to an eval result."""
-    total_s = result["total_ms"] / 1000.0
-    result["rtf"] = round(total_s / duration_s, 3) if duration_s > 0 else None
-    result["speedup_x"] = round(duration_s / total_s, 2) if total_s > 0 else None
-    result["speech_rate_wpm"] = (
-        round(result["word_count"] / (duration_s / 60.0), 1) if duration_s > 0 else 0.0
-    )
-    result["audio_metrics"] = audio_metrics
-    result["text_metrics"] = compute_text_metrics(reference_text, result["text"])
-
-
-def _run_df_eval(
-    whisper_model: Any,
-    audio_48k: np.ndarray,
-    raw_metrics: dict[str, float],
-    lang_arg: Optional[str],
-    duration_s: float,
-    ref_clean: str,
-) -> dict[str, Any]:
-    """Run DeepFilterNet3 + Faster-Whisper evaluation branch."""
-    clean_48k_np, denoise_ms = denoise_48k(audio_48k)
-    df_metrics = compute_audio_metrics(clean_48k_np, 48000)
-    df_metrics["noise_reduction_db"] = round(
-        raw_metrics["noise_floor_dbfs"] - df_metrics["noise_floor_dbfs"], 2
-    )
-    df_metrics["snr_gain_db"] = round(
-        df_metrics["est_snr_db"] - raw_metrics["est_snr_db"], 2
-    )
-    clean_16k = resample_audio(clean_48k_np, 48000, 16000)
-    df_out = transcribe_audio(whisper_model, clean_16k, lang_arg, streaming=False)
-    df_out["denoise_ms"] = denoise_ms
-    df_out["total_ms"] = round(denoise_ms + df_out["transcribe_ms"], 1)
-    df_out["denoised_audio_url"] = float32_to_wav_data_url(clean_48k_np, 48000)
-    _attach_run_metrics(df_out, duration_s, ref_clean, df_metrics)
-    return df_out
+app = FastAPI(title="Pelatih Presentasi — Local Real-Time Presentation Coach", lifespan=lifespan)
 
 
 @app.get("/")
-def serve_live_caption() -> FileResponse:
-    """Serve the primary real-time LiveCaption web application."""
+def serve_app() -> FileResponse:
+    """Serve the primary Pelatih Presentasi web application."""
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
-@app.get("/overlay")
-def serve_overlay() -> FileResponse:
-    """Serve the frameless OBS / floating live caption overlay."""
-    return FileResponse(FRONTEND_DIR / "overlay.html")
+@app.get("/styles.css")
+def serve_styles() -> FileResponse:
+    """Serve the frontend stylesheet."""
+    return FileResponse(FRONTEND_DIR / "styles.css", media_type="text/css")
 
 
-@app.get("/eval")
-def serve_eval() -> FileResponse:
-    """Serve the A/B WER/CER/SNR evaluation lab page."""
-    return FileResponse(FRONTEND_DIR / "eval.html")
+@app.get("/app.js")
+def serve_app_js() -> FileResponse:
+    """Serve the frontend application script."""
+    return FileResponse(FRONTEND_DIR / "app.js", media_type="application/javascript")
+
+
+@app.get("/coaching.js")
+def serve_coaching_js() -> FileResponse:
+    """Serve the frontend presentation coaching analytics module."""
+    return FileResponse(FRONTEND_DIR / "coaching.js", media_type="application/javascript")
+
+
+@app.get("/capture-worklet.js")
+def serve_capture_worklet() -> FileResponse:
+    """Serve the AudioWorklet PCM capture processor."""
+    return FileResponse(FRONTEND_DIR / "capture-worklet.js", media_type="application/javascript")
 
 
 @app.get("/favicon.ico")
@@ -186,99 +99,98 @@ def serve_favicon() -> Response:
     return Response(content=FAVICON_SVG, media_type="image/svg+xml")
 
 
+class TranscriptEvaluation(BaseModel):
+    """Request payload for standalone reference vs. transcript accuracy evaluation."""
+
+    reference: str = Field(max_length=80_000)
+    transcript: str = Field(max_length=80_000)
+
+
+class CoachingPoint(BaseModel):
+    """Single presentation point with comma-separated keywords."""
+
+    name: str = Field(default="", max_length=200)
+    words: str = Field(default="", max_length=1000)
+
+
+class CoachingEvaluationRequest(BaseModel):
+    """Request payload for combined accuracy, keyword F1, and pace evaluation."""
+
+    reference: str = Field(max_length=80_000)
+    transcript: str = Field(max_length=80_000)
+    language: str = Field(default="id", max_length=16)
+    duration_s: Optional[float] = Field(default=None, ge=0.0)
+    pace_min: Optional[int] = Field(default=None, ge=50, le=240)
+    pace_max: Optional[int] = Field(default=None, ge=65, le=260)
+    points: list[CoachingPoint] = Field(default_factory=list, max_length=100)
+
+
 @app.get("/api/status")
 def get_status() -> dict[str, Any]:
-    """Return runtime status, loaded engines, and live streaming defaults."""
+    """Return runtime status, loaded engines, pace bands, and live streaming defaults."""
     try:
         find_ffmpeg()
         ffmpeg_ok = True
     except FileNotFoundError:
         ffmpeg_ok = False
     return {
-        "device": "cpu",
+        "device": DEVICE,
+        "compute_type": COMPUTE_TYPE,
         "cpu_threads": CPU_THREADS,
         "default_engine": "auto",
+        "default_language": "id",
         "engine_by_language": ENGINE_BY_LANGUAGE,
         "available_engines": list(ALL_ENGINES),
         "streaming_engines_loaded": get_loaded_streaming_engines(),
         "streaming_engine_loaded": is_default_streaming_loaded(),
         "default_live_model": DEFAULT_LIVE_MODEL,
-        "default_eval_model": DEFAULT_EVAL_MODEL,
         "available_model_sizes": VALID_MODEL_SIZES,
         "loaded_whisper_models": get_loaded_whisper_sizes(),
         "deepfilter_loaded": is_deepfilter_loaded(),
         "vad_engine": "silero-vad",
         "ffmpeg_available": ffmpeg_ok,
-        "active_overlay_clients": overlay_hub.client_count(),
+        "pace_bands": PACE_BANDS,
     }
 
 
-@app.post("/api/transcribe")
-async def transcribe_endpoint(
-    audio: UploadFile = File(...),
-    mode: str = Form("both"),
-    model_size: str = Form(DEFAULT_EVAL_MODEL),
-    language: str = Form(""),
-    reference_text: str = Form(""),
-    synthetic_noise_snr: str = Form(""),
-    noise_type: str = Form("pink"),
-) -> dict[str, Any]:
-    """Run batch Faster-Whisper and/or DeepFilterNet3 evaluation on uploaded audio."""
-    if mode not in VALID_MODES:
-        raise HTTPException(status_code=400, detail=f"Invalid mode '{mode}'.")
-    if model_size not in VALID_MODEL_SIZES:
-        raise HTTPException(status_code=400, detail=f"Invalid model_size '{model_size}'.")
-    if noise_type not in VALID_NOISE_TYPES:
-        raise HTTPException(status_code=400, detail=f"Invalid noise_type '{noise_type}'.")
+def _validate_alignment_budget(reference: str, transcript: str) -> None:
+    """Validate non-empty reference and Levenshtein alignment size budget."""
+    norm_ref = normalize_text(reference)
+    norm_hyp = normalize_text(transcript)
+    # Word and character Levenshtein alignment scale with the product of lengths.
+    if len(norm_ref) * len(norm_hyp) > 4_000_000:
+        raise HTTPException(400, "Use a shorter excerpt to calculate WER and CER.")
+    if not norm_ref:
+        raise HTTPException(400, "The reference transcript must contain at least one word.")
 
-    raw_bytes = await audio.read()
-    suffix = Path(audio.filename or "recording.webm").suffix
-    lang_arg = language.strip() or None
-    ref_clean = reference_text.strip()
-    snr_arg: Optional[float] = None
-    if synthetic_noise_snr.strip() and synthetic_noise_snr.strip().lower() != "none":
-        try:
-            snr_arg = float(synthetic_noise_snr)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid synthetic_noise_snr.") from exc
 
-    try:
-        audio_48k = decode_audio_to_48k_mono(raw_bytes, suffix)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (FileNotFoundError, RuntimeError) as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+@app.post("/api/evaluate")
+def evaluate_transcript(input_text: TranscriptEvaluation) -> dict[str, Any]:
+    """Compute WER, CER, MER, accuracy, and word alignment for two transcripts."""
+    _validate_alignment_budget(input_text.reference, input_text.transcript)
+    result = compute_text_metrics(input_text.reference, input_text.transcript)
+    if result is None:
+        raise HTTPException(400, "The reference transcript must contain at least one word.")
+    return result
 
-    if snr_arg is not None:
-        audio_48k = add_synthetic_noise(audio_48k, snr_arg, noise_type=noise_type)
 
-    with _eval_lock:
-        duration_s = round(len(audio_48k) / 48000.0, 2)
-        raw_url = float32_to_wav_data_url(audio_48k, 48000)
-        raw_metrics = compute_audio_metrics(audio_48k, 48000)
-        whisper_model = get_whisper_model(model_size)
-
-        fw_res: Optional[dict[str, Any]] = None
-        df_res: Optional[dict[str, Any]] = None
-        if mode in ("both", "faster_whisper"):
-            fw_res = transcribe_audio(whisper_model, resample_audio(audio_48k, 48000, 16000), lang_arg)
-            fw_res["total_ms"] = fw_res["transcribe_ms"]
-            _attach_run_metrics(fw_res, duration_s, ref_clean, dict(raw_metrics))
-        if mode in ("both", "faster_whisper_df"):
-            df_res = _run_df_eval(whisper_model, audio_48k, raw_metrics, lang_arg, duration_s, ref_clean)
-
-    return {
-        "duration_s": duration_s,
-        "model_size": model_size,
-        "mode": mode,
-        "reference_text": ref_clean,
-        "synthetic_noise_snr": snr_arg,
-        "noise_type": noise_type if snr_arg is not None else None,
-        "raw_audio_url": raw_url,
-        "raw_audio_metrics": raw_metrics,
-        "faster_whisper": fw_res,
-        "faster_whisper_df": df_res,
-    }
+@app.post("/api/evaluate_coaching")
+def evaluate_coaching_endpoint(payload: CoachingEvaluationRequest) -> dict[str, Any]:
+    """Evaluate ASR accuracy, keyword P/R/F1, and speaking pace against reference."""
+    _validate_alignment_budget(payload.reference, payload.transcript)
+    if payload.pace_min is not None or payload.pace_max is not None:
+        if payload.pace_min is None or payload.pace_max is None or (payload.pace_max - payload.pace_min) < 15:
+            raise HTTPException(400, "Rentang tempo kustom harus valid (selisih minimal 15 kata/menit).")
+    points = [p.model_dump() for p in payload.points]
+    return evaluate_coaching(
+        payload.reference,
+        payload.transcript,
+        language=payload.language,
+        duration_s=payload.duration_s,
+        points=points,
+        pace_min=payload.pace_min,
+        pace_max=payload.pace_max,
+    )
 
 
 async def _handle_control_message(
@@ -313,12 +225,11 @@ async def _handle_control_message(
         await emit_event({"type": "status", "state": "stopped", "message": "Stopped."})
     elif msg_type == "clear":
         await session.reset_session()
-        await overlay_hub.broadcast({"type": "clear"})
 
 
 @app.websocket("/ws/caption")
 async def caption_websocket(websocket: WebSocket) -> None:
-    """Real-time audio streaming WebSocket endpoint for LiveCaption."""
+    """Real-time audio streaming WebSocket endpoint for Pelatih Presentasi."""
     await websocket.accept()
     send_lock = asyncio.Lock()
     client_open = True
@@ -331,7 +242,6 @@ async def caption_websocket(websocket: WebSocket) -> None:
                 await websocket.send_json(event)
         except Exception as exc:
             logger.debug("Caption WebSocket send failed: %s", exc)
-        await overlay_hub.broadcast(event)
 
     session = StreamingSession(emit_event)
     try:
@@ -352,19 +262,6 @@ async def caption_websocket(websocket: WebSocket) -> None:
     finally:
         client_open = False
         await session.close()
-
-
-@app.websocket("/ws/overlay")
-async def overlay_websocket(websocket: WebSocket) -> None:
-    """Read-only WebSocket feed mirroring live captions to OBS / floating overlays."""
-    await overlay_hub.connect(websocket)
-    try:
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        logger.debug("Overlay WebSocket disconnected.")
-    finally:
-        overlay_hub.disconnect(websocket)
 
 
 if __name__ == "__main__":

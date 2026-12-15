@@ -1,1140 +1,242 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<!doctype html>
+<html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f14'/%3E%3Crect x='7' y='13' width='3' height='6' rx='1.5' fill='%2338bdf8'/%3E%3Crect x='12' y='8' width='3' height='16' rx='1.5' fill='%2334d399'/%3E%3Crect x='17' y='10' width='3' height='12' rx='1.5' fill='%2338bdf8'/%3E%3Crect x='22' y='14' width='3' height='4' rx='1.5' fill='%23fbbf24'/%3E%3C/svg%3E" />
-  <title>LiveCaption — Local Real-Time Speech Captions</title>
-  <style>
-    :root {
-      --bg: #0b0f14;
-      --surface: #121923;
-      --surface-2: #182230;
-      --border: #263345;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --primary: #38bdf8;
-      --primary-text: #04121d;
-      --amber: #fbbf24;
-      --emerald: #34d399;
-      --danger: #f87171;
-      --pill-bg: #1e293b;
-      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-      --caption-size: 1.65rem;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-
-    html[data-theme="light"] {
-      --bg: #f1f5f9;
-      --surface: #ffffff;
-      --surface-2: #f8fafc;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #475569;
-      --primary: #0284c7;
-      --primary-text: #ffffff;
-      --amber: #b45309;
-      --emerald: #059669;
-      --danger: #dc2626;
-      --pill-bg: #e2e8f0;
-      --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
-    }
-
-    html[data-theme="contrast"] {
-      --bg: #000000;
-      --surface: #0a0a0a;
-      --surface-2: #141414;
-      --border: #ffffff;
-      --text: #ffffff;
-      --muted: #e5e7eb;
-      --primary: #00e5ff;
-      --primary-text: #000000;
-      --amber: #ffe600;
-      --emerald: #00ff88;
-      --danger: #ff4d4d;
-      --pill-bg: #1f1f1f;
-      --shadow: none;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      padding: 20px 16px 44px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--sans);
-      line-height: 1.5;
-    }
-
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-
-    .brand h1 {
-      margin: 0 0 2px;
-      font-size: 1.55rem;
-      letter-spacing: -0.02em;
-    }
-
-    .brand p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-
-    .header-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    .nav-link, button, select {
-      font: inherit;
-      font-size: 0.88rem;
-      padding: 8px 13px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      text-decoration: none;
-      font-weight: 500;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-
-    .nav-link:hover, button:hover:not(:disabled) {
-      background: var(--surface-2);
-    }
-
-    .nav-link.active {
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-
-    button.primary {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: var(--primary-text);
-      font-weight: 700;
-    }
-
-    button.primary.active-stop {
-      background: var(--danger);
-      border-color: var(--danger);
-      color: #ffffff;
-    }
-
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: var(--shadow);
-    }
-
-    .notice {
-      background: rgba(251, 191, 36, 0.12);
-      border: 1px solid var(--amber);
-      color: var(--text);
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      display: none;
-    }
-
-    .notice.show { display: block; }
-
-    .controls-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-    }
-
-    .controls-left, .controls-right {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: var(--pill-bg);
-      border: 1px solid var(--border);
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--muted);
-    }
-
-    .dot.ready { background: var(--primary); }
-    .dot.speaking { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
-    .dot.loading { background: var(--amber); }
-    .dot.error { background: var(--danger); }
-
-    .settings-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-      gap: 12px;
-    }
-
-    .field label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      color: var(--muted);
-      font-weight: 600;
-      margin-bottom: 5px;
-    }
-
-    .field select, .field input[type="range"] {
-      width: 100%;
-    }
-
-    .caption-stage {
-      min-height: 230px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 16px;
-      background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
-    }
-
-    .caption-lines {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-height: 155px;
-      justify-content: flex-end;
-    }
-
-    .caption-prev {
-      font-size: calc(var(--caption-size) * 0.78);
-      color: var(--muted);
-      line-height: 1.35;
-    }
-
-    .caption-active {
-      font-size: var(--caption-size);
-      font-weight: 600;
-      line-height: 1.35;
-      word-break: break-word;
-    }
-
-    .caption-confirmed { color: var(--text); }
-    .caption-provisional { color: var(--amber); font-style: italic; font-weight: 500; }
-    .caption-placeholder { color: var(--muted); font-size: 1.05rem; font-weight: 400; }
-
-    .signal-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px 18px;
-      align-items: center;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      font-size: 0.82rem;
-      font-family: var(--mono);
-      color: var(--muted);
-    }
-
-    .meter-wrap {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .meter-bar {
-      width: 110px;
-      height: 8px;
-      background: var(--pill-bg);
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-
-    .meter-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--primary), var(--emerald));
-      transition: width 0.1s linear;
-    }
-
-    .badge {
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      border: 1px solid var(--border);
-      background: var(--pill-bg);
-      color: var(--text);
-    }
-
-    .badge.df-on { border-color: var(--emerald); color: var(--emerald); }
-    .badge.df-clean { border-color: var(--primary); color: var(--primary); }
-
-    .transcript-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .transcript-header h2 { margin: 0; font-size: 1.05rem; }
-
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
-
-    .transcript-list {
-      max-height: 290px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .utt-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      align-items: flex-start;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-    }
-
-    .utt-row.bookmarked {
-      border-color: var(--amber);
-    }
-
-    .utt-meta {
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      color: var(--muted);
-      margin-top: 4px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .star-btn {
-      padding: 4px 9px;
-      font-size: 0.85rem;
-      flex-shrink: 0;
-    }
-
-    .star-btn.active {
-      color: var(--amber);
-      border-color: var(--amber);
-    }
-
-    details summary {
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 0.96rem;
-      user-select: none;
-    }
-
-    .metrics-grid {
-      margin-top: 14px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 10px;
-    }
-
-    .metric-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-
-    .metric-card .k { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; }
-    .metric-card .v { font-size: 1.1rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
-
-    .error-banner {
-      color: var(--danger);
-      font-size: 0.85rem;
-      margin-top: 6px;
-      display: none;
-    }
-
-    .error-banner.show { display: block; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pelatih Presentasi</title>
+  <meta name="description" content="Latihan presentasi real-time lokal: tempo bicara, waktu, cakupan poin, dan evaluasi ASR.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23185b47'/%3E%3Crect x='7' y='13' width='3' height='6' rx='1.5' fill='%23a5e6bd'/%3E%3Crect x='12' y='8' width='3' height='16' rx='1.5' fill='%23a5e6bd'/%3E%3Crect x='17' y='10' width='3' height='12' rx='1.5' fill='%23a5e6bd'/%3E%3Crect x='22' y='14' width='3' height='4' rx='1.5' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/coaching.js" defer></script>
+  <script src="/app.js" defer></script>
 </head>
-<body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <h1>LiveCaption</h1>
-        <p>Local real-time captions with adaptive noise suppression — no cloud API</p>
-      </div>
-      <nav class="header-actions" aria-label="Navigation">
-        <a class="nav-link active" href="/">LiveCaption</a>
-        <a class="nav-link" href="/overlay" target="_blank" rel="noopener">OBS Overlay</a>
-        <a class="nav-link" href="/eval">Eval Lab</a>
-        <button id="themeBtn" type="button">Theme: Dark</button>
-      </nav>
-    </header>
-
-    <div id="secureNotice" class="notice">
-      Browser microphone access requires a secure origin (<code>http://localhost:8000</code> or <code>https://</code>). If you are accessing this server over a LAN IP, open an SSH tunnel to <code>localhost:8000</code> for live mic, or use <strong>Stream Audio File</strong> below to test real-time streaming directly.
+<body data-screen="setup">
+  <header class="top">
+    <span class="brand">Pelatih Presentasi</span>
+    <div class="top-nav">
+      <ol class="steps" aria-label="Tahap latihan">
+        <li data-step="setup">Siapkan</li>
+        <li data-step="live">Latihan</li>
+        <li data-step="result">Hasil</li>
+      </ol>
+      <button id="openHistory" type="button" class="history-btn" aria-haspopup="dialog" aria-controls="historyDialog">Riwayat (0)</button>
     </div>
+  </header>
 
-    <section class="panel">
-      <div class="controls-bar">
-        <div class="controls-left">
-          <button id="micBtn" class="primary" type="button">Start Mic Captions</button>
-          <button id="fileStreamBtn" type="button">Stream Audio File</button>
-          <input id="filePicker" type="file" accept="audio/*" hidden />
-          <span id="fileProgress" style="font-size: 0.82rem; color: var(--muted); font-family: var(--mono);"></span>
+  <p class="notice">Suaramu diproses lokal di perangkat ini tanpa dikirim ke cloud.</p>
+
+  <main>
+    <section id="setup" aria-labelledby="setupTitle">
+      <h1 id="setupTitle" tabindex="-1">Apa saja yang harus kamu sampaikan?</h1>
+      <p class="lead">Tulis satu poin per kartu. Kartu akan tercentang otomatis begitu salah satu kata kuncinya kamu ucapkan.</p>
+
+      <form id="form" novalidate>
+        <div class="basics">
+          <label class="field grow">Judul presentasi
+            <input id="talkTitle" maxlength="80" autocomplete="off">
+          </label>
+          <label class="field">Target waktu
+            <select id="target">
+              <option value="60">1 menit</option>
+              <option value="120">2 menit</option>
+              <option value="180">3 menit</option>
+              <option value="300">5 menit</option>
+              <option value="420">7 menit</option>
+              <option value="600">10 menit</option>
+              <option value="900">15 menit</option>
+            </select>
+          </label>
+          <label class="field">Bahasa presentasi
+            <select id="language">
+              <option value="id">Indonesia</option>
+              <option value="en">Inggris</option>
+            </select>
+          </label>
         </div>
-        <div class="controls-right">
-          <div class="status-pill" aria-live="polite">
-            <span id="statusDot" class="dot"></span>
-            <span id="statusText">Idle</span>
+
+        <div id="cards" class="cards"></div>
+
+        <section class="pace-config" aria-labelledby="paceConfigHeading">
+          <div class="pace-config-head">
+            <h2 id="paceConfigHeading" class="pace-config-title">Target tempo bicara (kata/menit)</h2>
+            <p id="paceHint" class="pace-hint">Zona nyaman: 100–145 kata/menit.</p>
+          </div>
+          <div class="basics">
+            <label class="field grow">Preset tempo
+              <select id="pacePreset">
+                <option value="auto">Bawaan bahasa (ID 100–145 / EN 115–155)</option>
+                <option value="slow">Santai / Jelas (90–125 kpm)</option>
+                <option value="normal">Standar Presentasi (110–145 kpm)</option>
+                <option value="fast">Cepat / Pitching (135–175 kpm)</option>
+                <option value="custom">Kustom (atur sendiri)</option>
+              </select>
+            </label>
+            <label class="field">Minimum (kpm)
+              <input id="paceMin" type="number" min="50" max="240" step="5" value="100">
+            </label>
+            <label class="field">Maksimum (kpm)
+              <input id="paceMax" type="number" min="65" max="260" step="5" value="145">
+            </label>
+          </div>
+        </section>
+
+        <details class="script">
+          <summary>Pengenal suara</summary>
+          <div class="basics">
+            <label class="field">Mesin ASR
+              <select id="engine">
+                <option value="auto">Otomatis (Native Streaming per bahasa)</option>
+                <option value="zipformer_id">Zipformer2 Streaming (ID)</option>
+                <option value="moonshine_small_en">Moonshine Small Streaming (EN)</option>
+                <option value="moonshine_medium_en">Moonshine Medium Streaming (EN)</option>
+                <option value="zipformer_en">Zipformer Streaming (EN)</option>
+                <option value="whisper_tiny">Faster-Whisper Tiny</option>
+                <option value="whisper_base">Faster-Whisper Base</option>
+                <option value="whisper_small">Faster-Whisper Small</option>
+              </select>
+            </label>
+            <label class="field">Redam bising (DFNet3)
+              <select id="denoiseMode">
+                <option value="adaptive">Adaptif (aktif jika SNR &lt; 12 dB)</option>
+                <option value="always">Selalu aktif (DeepFilterNet3)</option>
+                <option value="off">Nonaktif (audio mentah)</option>
+              </select>
+            </label>
+            <label class="field">Sumber audio
+              <select id="audioSource">
+                <option value="mic">Mikrofon</option>
+                <option value="file">Simulasi berkas audio</option>
+              </select>
+            </label>
+          </div>
+          <div id="audioFileRow" class="basics" hidden>
+            <label class="field grow">Pilih berkas audio (WAV / MP3 / M4A / WebM)
+              <input id="audioFile" type="file" accept="audio/*,video/*">
+            </label>
+          </div>
+          <div class="script-actions">
+            <button id="loadSamplePreset" type="button" class="secondary">Muat contoh: AI Bubble</button>
+            <span id="runtimeInfo" class="quiet">Memeriksa runtime lokal…</span>
+          </div>
+        </details>
+
+        <p id="formError" class="error" role="alert" hidden></p>
+        <button class="primary" type="submit">Mulai latihan</button>
+      </form>
+
+      <section id="recentHistory" class="recent-history" aria-labelledby="recentHistoryTitle" hidden>
+        <h2 id="recentHistoryTitle">Riwayat latihan terakhir</h2>
+        <ul id="recentHistoryList" class="recent-history-list"></ul>
+      </section>
+    </section>
+
+    <section id="live" aria-labelledby="liveTitle" hidden>
+      <h1 id="liveTitle" class="live-title" tabindex="-1"></h1>
+
+      <div id="prep" class="prep">
+        <p id="prepText" class="prep-text" role="status"></p>
+        <div class="bar"><i id="prepBar"></i></div>
+        <p id="prepNote" class="label"></p>
+        <div class="controls"><button id="cancel" type="button" class="secondary">Batal</button></div>
+      </div>
+
+      <div id="recording" hidden>
+        <div class="stage">
+          <div class="gauges">
+            <div id="clockBox">
+              <p class="label">Waktu</p>
+              <p class="clock"><span id="clock">0:00</span><small id="clockTarget"></small></p>
+              <div class="bar" aria-hidden="true"><i id="clockBar"></i></div>
+            </div>
+            <div id="paceBox">
+              <p id="paceTargetLabel" class="label">Tempo</p>
+              <p class="pace"><span id="pace">–</span><small>kata/menit</small></p>
+              <div class="meter" aria-hidden="true"><i class="zone"></i><i id="needle"></i></div>
+              <p id="paceText" class="pace-text" role="status"></p>
+            </div>
+          </div>
+          <div>
+            <p class="label" id="liveCount"></p>
+            <ul id="liveCards" class="live-cards"></ul>
           </div>
         </div>
-      </div>
-
-      <div class="settings-grid">
-        <div class="field">
-          <label for="denoiseMode">Noise Suppression</label>
-          <select id="denoiseMode">
-            <option value="adaptive" selected>Adaptive (SNR &lt; 12 dB)</option>
-            <option value="always">Always On (DeepFilterNet3)</option>
-            <option value="off">Off (Raw Audio)</option>
-          </select>
+        <div class="mic">
+          <span id="micText" class="label">Mikrofon</span>
+          <span class="bar" aria-hidden="true"><i id="micBar"></i></span>
+          <span id="acousticStatus" class="acoustic-pill">SNR -- dB · DFNet3 Siaga</span>
         </div>
-
-        <div class="field">
-          <label for="engineSelect">ASR Engine</label>
-          <select id="engineSelect">
-            <option value="auto" selected>Auto Native Streaming (EN/JA Moonshine · ID Zipformer2)</option>
-            <option value="moonshine_small_en">Moonshine Small Streaming (EN)</option>
-            <option value="moonshine_medium_en">Moonshine Medium Streaming (EN, Highest Acc)</option>
-            <option value="moonshine_tiny_ja">Moonshine Tiny Streaming (JA — Fast &amp; 100% Test Acc)</option>
-            <option value="moonshine_small_ja">Moonshine Small Streaming (JA)</option>
-            <option value="zipformer_id">Zipformer2 Streaming (ID)</option>
-            <option value="zipformer_en">Zipformer Streaming (EN, Ultra-Fast)</option>
-            <option value="whisper_tiny">Faster-Whisper Tiny (Multilingual)</option>
-            <option value="whisper_base">Faster-Whisper Base (Multilingual)</option>
-          </select>
+        <p class="caption" id="caption" aria-live="polite"></p>
+        <div class="controls">
+          <button id="pause" type="button" class="secondary">Jeda</button>
+          <button id="stop" type="button" class="primary">Selesai</button>
         </div>
-
-        <div class="field">
-          <label for="language">Language</label>
-          <select id="language">
-            <option value="en" selected>English (en — Moonshine Streaming)</option>
-            <option value="ja">Japanese (ja — Moonshine Streaming)</option>
-            <option value="id">Indonesian (id — Zipformer2 Streaming)</option>
-            <option value="">Auto-detect (Faster-Whisper)</option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="sizeSlider"><span>Caption Size</span><span id="sizeLabel">M</span></label>
-          <input id="sizeSlider" type="range" min="1" max="4" step="1" value="2" />
-        </div>
-      </div>
-
-      <div id="errorBanner" class="error-banner" role="alert"></div>
-    </section>
-
-    <section class="panel caption-stage" aria-live="polite">
-      <div class="caption-lines">
-        <div id="prevLines" class="caption-prev"></div>
-        <div id="activeLine" class="caption-active">
-          <span class="caption-placeholder">Press Start Mic Captions or Stream Audio File to begin live captions...</span>
-        </div>
-      </div>
-
-      <div class="signal-strip">
-        <div class="meter-wrap">
-          <span>Level</span>
-          <div class="meter-bar"><div id="levelFill" class="meter-fill"></div></div>
-          <span id="levelText">-- dBFS</span>
-        </div>
-        <span>SNR: <strong id="snrText">-- dB</strong></span>
-        <span>VAD: <strong id="vadText">Silence</strong></span>
-        <span id="dfBadge" class="badge">DFNet3: Idle</span>
-        <span id="engineBadge" class="badge">Engine: Moonshine Small (EN)</span>
-        <span>First-Word: <strong id="firstLatText">-- ms</strong></span>
-        <span>Update: <strong id="latText">-- ms</strong></span>
-        <span>RTF: <strong id="rtfText">--</strong></span>
       </div>
     </section>
 
-    <section class="panel">
-      <div class="transcript-header">
-        <h2>Session Transcript</h2>
-        <div class="btn-row">
-          <button id="copyBtn" type="button">Copy Transcript</button>
-          <button id="txtBtn" type="button">Export .txt</button>
-          <button id="srtBtn" type="button">Export .srt</button>
-          <button id="jsonBtn" type="button">Export Metrics JSON</button>
-          <button id="clearBtn" type="button">Clear</button>
-        </div>
-      </div>
-      <div id="transcriptList" class="transcript-list">
-        <div style="color: var(--muted); font-size: 0.9rem;">Finalized utterances appear here with timestamps, SNR, and latency telemetry.</div>
-      </div>
-    </section>
+    <section id="result" aria-labelledby="resultTitle" hidden>
+      <h1 id="resultTitle" tabindex="-1"></h1>
+      <p id="takeCompare" class="take-compare" hidden></p>
+      <p id="resultError" class="error" role="alert" hidden></p>
+      <dl id="facts" class="facts"></dl>
 
-    <section class="panel">
-      <details>
-        <summary>Live Performance Metrics (COMP6822001 Session Telemetry)</summary>
-        <div class="metrics-grid">
-          <div class="metric-card"><div class="k">Utterances</div><div id="mUtt" class="v">0</div></div>
-          <div class="metric-card"><div class="k">First-Partial p50 / p95</div><div id="mFirst" class="v">- / -</div></div>
-          <div class="metric-card"><div class="k">Update Latency p50 / p95</div><div id="mUpd" class="v">- / -</div></div>
-          <div class="metric-card"><div class="k">Endpoint-&gt;Final p50</div><div id="mFinal" class="v">-</div></div>
-          <div class="metric-card"><div class="k">Mean RTF</div><div id="mRtf" class="v">-</div></div>
-          <div class="metric-card"><div class="k">DF3 Engagement</div><div id="mDfRate" class="v">0%</div></div>
+      <h2>Poin yang kamu siapkan</h2>
+      <ul id="resultCards" class="cards"></ul>
+
+      <h2>Tempo bicara</h2>
+      <p id="paceSummary" class="lead"></p>
+      <figure id="chartBox">
+        <div id="chart" class="chart"></div>
+        <figcaption>Kata per menit sepanjang latihan (jeda &gt; 1,5 detik dibatasi).</figcaption>
+        <details class="table"><summary>Lihat sebagai tabel</summary><div id="chartTable"></div></details>
+      </figure>
+
+      <h2>Transkrip</h2>
+      <p id="transcriptNote" class="lead"></p>
+      <audio id="audio" controls preload="metadata"></audio>
+      <ol id="transcript" class="transcript"></ol>
+
+      <details id="evalBox" class="table eval-box">
+        <summary>Evaluasi akurasi (WER / CER / MER &amp; Kata Kunci)</summary>
+        <div class="eval-inner">
+          <label class="field">Naskah referensi (opsional, untuk mengukur akurasi ASR &amp; kata kunci)
+            <textarea id="evalRef" rows="4" placeholder="Tempel teks naskah yang kamu ucapkan untuk menghitung WER, CER, MER, Keyword P/R/F1, dan error WPM…"></textarea>
+          </label>
+          <div class="eval-actions">
+            <button id="runEvalBtn" type="button" class="secondary">Hitung evaluasi</button>
+            <button id="downloadEvalBtn" type="button" class="text-button" hidden>Unduh JSON Evaluasi</button>
+          </div>
+          <p id="evalError" class="error" role="alert" hidden></p>
+          <div id="evalOutput" hidden></div>
         </div>
       </details>
+
+      <details class="table">
+        <summary>Data teknis</summary>
+        <dl id="technical" class="technical"></dl>
+      </details>
+
+      <div class="controls">
+        <button id="again" type="button" class="primary">Latihan lagi</button>
+        <button id="edit" type="button" class="secondary">Ubah persiapan</button>
+        <a id="saveAudio" class="text-button" download="latihan.wav">Unduh rekaman</a>
+        <button id="saveData" type="button" class="text-button">Unduh data latihan</button>
+      </div>
     </section>
-  </div>
+  </main>
 
-  <script>
-    const micBtn = document.getElementById("micBtn");
-    const fileStreamBtn = document.getElementById("fileStreamBtn");
-    const filePicker = document.getElementById("filePicker");
-    const fileProgress = document.getElementById("fileProgress");
-    const statusDot = document.getElementById("statusDot");
-    const statusText = document.getElementById("statusText");
-    const denoiseModeEl = document.getElementById("denoiseMode");
-    const engineSelect = document.getElementById("engineSelect");
-    const languageEl = document.getElementById("language");
-    const sizeSlider = document.getElementById("sizeSlider");
-    const sizeLabel = document.getElementById("sizeLabel");
-    const themeBtn = document.getElementById("themeBtn");
-    const secureNotice = document.getElementById("secureNotice");
-    const errorBanner = document.getElementById("errorBanner");
-
-    const prevLinesEl = document.getElementById("prevLines");
-    const activeLineEl = document.getElementById("activeLine");
-    const levelFill = document.getElementById("levelFill");
-    const levelText = document.getElementById("levelText");
-    const snrText = document.getElementById("snrText");
-    const vadText = document.getElementById("vadText");
-    const dfBadge = document.getElementById("dfBadge");
-    const engineBadge = document.getElementById("engineBadge");
-    const firstLatText = document.getElementById("firstLatText");
-    const latText = document.getElementById("latText");
-    const rtfText = document.getElementById("rtfText");
-    const transcriptList = document.getElementById("transcriptList");
-
-    const mUtt = document.getElementById("mUtt");
-    const mFirst = document.getElementById("mFirst");
-    const mUpd = document.getElementById("mUpd");
-    const mFinal = document.getElementById("mFinal");
-    const mRtf = document.getElementById("mRtf");
-    const mDfRate = document.getElementById("mDfRate");
-
-    const ENGINE_LABELS = {
-      auto: "Auto Native Streaming",
-      moonshine_small_en: "Moonshine Small (EN)",
-      moonshine_medium_en: "Moonshine Medium (EN)",
-      moonshine_tiny_ja: "Moonshine Tiny (JA)",
-      moonshine_small_ja: "Moonshine Small (JA)",
-      zipformer_id: "Zipformer2 (ID)",
-      zipformer_en: "Zipformer (EN)",
-      whisper_tiny: "Whisper Tiny",
-      whisper_base: "Whisper Base",
-      whisper_small: "Whisper Small",
-      moonshine_small: "Moonshine Small (EN)",
-      moonshine_medium: "Moonshine Medium (EN)",
-      zipformer: "Zipformer (EN)",
-    };
-    let engineByLanguage = {
-      en: "moonshine_small_en",
-      ja: "moonshine_tiny_ja",
-      id: "zipformer_id",
-    };
-
-    function resolveDisplayEngine(engineId) {
-      const key = engineId || engineSelect.value;
-      if (key === "auto") {
-        const lang = languageEl.value;
-        return engineByLanguage[lang] || (lang === "" ? "whisper_base" : key);
-      }
-      return key;
-    }
-
-    function updateEngineBadge(engineId) {
-      const key = resolveDisplayEngine(engineId);
-      engineBadge.textContent = `Engine: ${ENGINE_LABELS[key] || key}`;
-    }
-    updateEngineBadge(engineSelect.value);
-
-    if (!window.isSecureContext) {
-      secureNotice.classList.add("show");
-    }
-
-    const THEMES = ["dark", "light", "contrast"];
-    const THEME_LABELS = { dark: "Dark", light: "Light", contrast: "High Contrast" };
-    let themeIdx = 0;
-    themeBtn.addEventListener("click", () => {
-      themeIdx = (themeIdx + 1) % THEMES.length;
-      const t = THEMES[themeIdx];
-      document.documentElement.setAttribute("data-theme", t);
-      themeBtn.textContent = `Theme: ${THEME_LABELS[t]}`;
-    });
-
-    const CAPTION_SIZES = { 1: ["S", "1.25rem"], 2: ["M", "1.65rem"], 3: ["L", "2.1rem"], 4: ["XL", "2.6rem"] };
-    sizeSlider.addEventListener("input", () => {
-      const [label, rem] = CAPTION_SIZES[sizeSlider.value] || CAPTION_SIZES[2];
-      sizeLabel.textContent = label;
-      document.documentElement.style.setProperty("--caption-size", rem);
-    });
-
-    let ws = null;
-    let streamMode = null; // "mic" | "file" | null
-    let audioCtx = null;
-    let micStream = null;
-    let workletNode = null;
-    let scriptNode = null;
-    let fileAbort = null;
-    let filePlayCtx = null;
-    let sessionStartPerf = 0;
-    let utterances = [];
-    let latestStats = null;
-
-    function showError(msg) {
-      errorBanner.textContent = msg || "";
-      errorBanner.classList.toggle("show", Boolean(msg));
-    }
-
-    function setStatus(state, text) {
-      statusText.textContent = text;
-      statusDot.className = "dot" + (state ? " " + state : "");
-    }
-
-    function wsUrl() {
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      return `${proto}//${location.host}/ws/caption`;
-    }
-
-    function float32ToPcm16Buffer(float32) {
-      const buf = new ArrayBuffer(float32.length * 2);
-      const view = new DataView(buf);
-      for (let i = 0; i < float32.length; i++) {
-        const s = Math.max(-1, Math.min(1, float32[i]));
-        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      }
-      return buf;
-    }
-
-    function formatSrtTime(sec) {
-      const msTotal = Math.max(0, Math.round(sec * 1000));
-      const h = String(Math.floor(msTotal / 3600000)).padStart(2, "0");
-      const m = String(Math.floor((msTotal % 3600000) / 60000)).padStart(2, "0");
-      const s = String(Math.floor((msTotal % 60000) / 1000)).padStart(2, "0");
-      const ms = String(msTotal % 1000).padStart(3, "0");
-      return `${h}:${m}:${s},${ms}`;
-    }
-
-    function renderPrevLines() {
-      prevLinesEl.innerHTML = "";
-      utterances.slice(-2).forEach((u) => {
-        const div = document.createElement("div");
-        div.textContent = u.text;
-        prevLinesEl.appendChild(div);
-      });
-    }
-
-    function renderActiveCaption(confirmed, provisional, placeholder) {
-      activeLineEl.innerHTML = "";
-      if (placeholder) {
-        const sp = document.createElement("span");
-        sp.className = "caption-placeholder";
-        sp.textContent = placeholder;
-        activeLineEl.appendChild(sp);
-        return;
-      }
-      if (confirmed) {
-        const c = document.createElement("span");
-        c.className = "caption-confirmed";
-        const isCjkJoin = confirmed && provisional && (/[\u3040-\u30ff\u4e00-\u9fff]$/.test(confirmed) || /^[\u3040-\u30ff\u4e00-\u9fff]/.test(provisional));
-        c.textContent = confirmed + (provisional && !isCjkJoin ? " " : "");
-        activeLineEl.appendChild(c);
-      }
-      if (provisional) {
-        const p = document.createElement("span");
-        p.className = "caption-provisional";
-        p.textContent = provisional;
-        activeLineEl.appendChild(p);
-      }
-    }
-
-    function appendTranscriptRow(item) {
-      if (utterances.length === 1) {
-        transcriptList.innerHTML = "";
-      }
-      const row = document.createElement("div");
-      row.className = "utt-row";
-      const left = document.createElement("div");
-      const textDiv = document.createElement("div");
-      textDiv.textContent = item.text;
-      const metaDiv = document.createElement("div");
-      metaDiv.className = "utt-meta";
-      const tLabel = formatSrtTime(item.startSec).slice(0, 8);
-      const dfLabel = item.df_applied ? "DFNet3" : "Raw";
-      metaDiv.textContent = `${tLabel} | ${dfLabel} | SNR ${item.snr_db} dB | Total ${item.total_ms} ms | RTF ${item.rtf ?? "-"}`;
-      left.append(textDiv, metaDiv);
-
-      const starBtn = document.createElement("button");
-      starBtn.type = "button";
-      starBtn.className = "star-btn";
-      starBtn.textContent = "★";
-      starBtn.title = "Bookmark utterance";
-      starBtn.addEventListener("click", () => {
-        item.bookmarked = !item.bookmarked;
-        row.classList.toggle("bookmarked", item.bookmarked);
-        starBtn.classList.toggle("active", item.bookmarked);
-      });
-      row.append(left, starBtn);
-      transcriptList.appendChild(row);
-      transcriptList.scrollTop = transcriptList.scrollHeight;
-    }
-
-    function updateMetricsPanel(stats) {
-      if (!stats) return;
-      latestStats = stats;
-      mUtt.textContent = String(stats.utterances ?? 0);
-      const fmtPair = (s) => (s && s.p50 !== null ? `${s.p50} / ${s.p95} ms` : "- / -");
-      mFirst.textContent = fmtPair(stats.first_partial_ms);
-      mUpd.textContent = fmtPair(stats.update_ms);
-      mFinal.textContent = stats.endpoint_to_final_ms?.p50 != null ? `${stats.endpoint_to_final_ms.p50} ms` : "-";
-      mRtf.textContent = stats.rtf?.mean != null ? String(stats.rtf.mean) : "-";
-      mDfRate.textContent = `${stats.df_engagement_pct ?? 0}%`;
-    }
-
-    function updateTelemetry(ev) {
-      const pct = Math.max(0, Math.min(100, ((ev.level_db + 65) / 65) * 100));
-      levelFill.style.width = `${pct.toFixed(1)}%`;
-      levelText.textContent = `${ev.level_db.toFixed(1)} dBFS`;
-      snrText.textContent = `${ev.snr_db.toFixed(1)} dB`;
-      vadText.textContent = ev.is_speaking ? `Speech (${ev.vad_prob.toFixed(2)})` : "Silence";
-      setStatus(ev.is_speaking ? "speaking" : "ready", ev.is_speaking ? "Speaking" : "Listening");
-      if (denoiseModeEl.value === "off") {
-        dfBadge.textContent = "DFNet3: Off";
-        dfBadge.className = "badge";
-      } else if (ev.df_will_apply) {
-        dfBadge.textContent = "DFNet3: Active";
-        dfBadge.className = "badge df-on";
-      } else {
-        dfBadge.textContent = "DFNet3: Bypassed (Clean)";
-        dfBadge.className = "badge df-clean";
-      }
-    }
-
-    function handleServerEvent(ev) {
-      if (ev.type === "status") {
-        setStatus(ev.state === "loading" ? "loading" : ev.state === "ready" ? "ready" : "", ev.message || ev.state);
-        if (ev.engine) updateEngineBadge(ev.engine);
-      } else if (ev.type === "telemetry") {
-        if (ev.engine) updateEngineBadge(ev.engine);
-        updateTelemetry(ev);
-      } else if (ev.type === "partial") {
-        if (ev.engine) updateEngineBadge(ev.engine);
-        const hasText = Boolean(ev.full_text || ev.confirmed_text || ev.partial_text);
-        renderActiveCaption(ev.confirmed_text, ev.partial_text, hasText ? "" : "(listening...)");
-        if (ev.first_partial_ms != null) {
-          firstLatText.textContent = `${ev.first_partial_ms} ms`;
-        }
-        latText.textContent = ev.total_ms != null ? `${ev.total_ms} ms` : "-- ms";
-        rtfText.textContent = ev.rtf != null ? String(ev.rtf) : "-";
-      } else if (ev.type === "final") {
-        if (ev.engine) updateEngineBadge(ev.engine);
-        const endSec = Math.max(0.5, (performance.now() - sessionStartPerf) / 1000.0);
-        const startSec = Math.max(0, endSec - (ev.audio_duration_s || 1.0));
-        const item = { ...ev, startSec, endSec, bookmarked: false };
-        utterances.push(item);
-        renderPrevLines();
-        renderActiveCaption("", "", "Listening...");
-        appendTranscriptRow(item);
-        if (ev.first_partial_ms != null) {
-          firstLatText.textContent = `${ev.first_partial_ms} ms`;
-        }
-        latText.textContent = ev.total_ms != null ? `${ev.total_ms} ms` : "-- ms";
-        rtfText.textContent = ev.rtf != null ? String(ev.rtf) : "-";
-        updateMetricsPanel(ev.stats);
-      } else if (ev.type === "session_summary") {
-        updateMetricsPanel(ev.stats);
-      } else if (ev.type === "error") {
-        showError(ev.message || "Streaming error.");
-        setStatus("error", "Error");
-      }
-    }
-
-    async function openCaptionSocket(sampleRate) {
-      showError("");
-      return new Promise((resolve, reject) => {
-        const socket = new WebSocket(wsUrl());
-        let settled = false;
-        socket.binaryType = "arraybuffer";
-        socket.onopen = () => {
-          socket.send(JSON.stringify({
-            type: "start",
-            sample_rate: sampleRate,
-            engine: engineSelect.value,
-            language: languageEl.value,
-            denoise_mode: denoiseModeEl.value,
-            snr_threshold_db: 12.0,
-          }));
-        };
-        socket.onmessage = (msg) => {
-          let ev;
-          try {
-            ev = JSON.parse(msg.data);
-          } catch (err) {
-            console.warn("Invalid WebSocket JSON payload:", err);
-            return;
-          }
-          handleServerEvent(ev);
-          if (!settled && ev.type === "status" && ev.state === "ready") {
-            settled = true;
-            resolve(socket);
-          } else if (!settled && ev.type === "error") {
-            settled = true;
-            reject(new Error(ev.message || "Server error"));
-          }
-        };
-        socket.onerror = () => {
-          if (!settled) {
-            settled = true;
-            reject(new Error("WebSocket connection failed."));
-          }
-        };
-        socket.onclose = () => {
-          if (!settled) {
-            settled = true;
-            reject(new Error("WebSocket closed before ready."));
-          }
-          if (streamMode) {
-            stopStreaming(false);
-          }
-        };
-      });
-    }
-
-    function sendConfigUpdate() {
-      updateEngineBadge(engineSelect.value);
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: "config",
-          engine: engineSelect.value,
-          language: languageEl.value,
-          denoise_mode: denoiseModeEl.value,
-        }));
-      }
-    }
-
-    [denoiseModeEl, engineSelect, languageEl].forEach((el) => el.addEventListener("change", sendConfigUpdate));
-
-    async function attachMicCapture(ctx, stream, socket) {
-      const source = ctx.createMediaStreamSource(stream);
-      let pending = [];
-      let pendingLen = 0;
-      const pushSamples = (chunk) => {
-        pending.push(new Float32Array(chunk));
-        pendingLen += chunk.length;
-        if (pendingLen >= 2048) {
-          const merged = new Float32Array(pendingLen);
-          let off = 0;
-          pending.forEach((arr) => { merged.set(arr, off); off += arr.length; });
-          pending = [];
-          pendingLen = 0;
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.send(float32ToPcm16Buffer(merged));
-          }
-        }
-      };
-
-      if (ctx.audioWorklet) {
-        try {
-          const workletCode = `
-            class PcmForwarder extends AudioWorkletProcessor {
-              process(inputs) {
-                const input = inputs[0];
-                if (input && input[0]) this.port.postMessage(input[0]);
-                return true;
-              }
-            }
-            registerProcessor("pcm-forwarder", PcmForwarder);
-          `;
-          const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
-          await ctx.audioWorklet.addModule(blobUrl);
-          URL.revokeObjectURL(blobUrl);
-          workletNode = new AudioWorkletNode(ctx, "pcm-forwarder");
-          workletNode.port.onmessage = (e) => pushSamples(e.data);
-          source.connect(workletNode);
-          workletNode.connect(ctx.destination);
-          return;
-        } catch (err) {
-          console.warn("AudioWorklet unavailable, falling back to ScriptProcessor:", err);
-        }
-      }
-      scriptNode = ctx.createScriptProcessor(2048, 1, 1);
-      scriptNode.onaudioprocess = (e) => pushSamples(e.inputBuffer.getChannelData(0));
-      source.connect(scriptNode);
-      scriptNode.connect(ctx.destination);
-    }
-
-    async function stopStreaming(sendStop = true) {
-      const prevMode = streamMode;
-      streamMode = null;
-      if (fileAbort) {
-        fileAbort.abort();
-        fileAbort = null;
-      }
-      if (workletNode) { workletNode.disconnect(); workletNode = null; }
-      if (scriptNode) { scriptNode.disconnect(); scriptNode = null; }
-      if (micStream) {
-        micStream.getTracks().forEach((t) => t.stop());
-        micStream = null;
-      }
-      if (audioCtx) {
-        await audioCtx.close().catch((err) => console.warn("AudioContext close warning:", err));
-        audioCtx = null;
-      }
-      if (filePlayCtx) {
-        await filePlayCtx.close().catch((err) => console.warn("Playback AudioContext close warning:", err));
-        filePlayCtx = null;
-      }
-      const closingSocket = ws;
-      ws = null;
-      if (closingSocket && closingSocket.readyState === WebSocket.OPEN && sendStop) {
-        closingSocket.send(JSON.stringify({ type: "stop" }));
-        setTimeout(() => {
-          if (closingSocket.readyState === WebSocket.OPEN || closingSocket.readyState === WebSocket.CONNECTING) {
-            closingSocket.close();
-          }
-        }, 1500);
-      } else if (closingSocket) {
-        closingSocket.close();
-      }
-      micBtn.textContent = "Start Mic Captions";
-      micBtn.classList.remove("active-stop");
-      fileStreamBtn.textContent = "Stream Audio File";
-      fileStreamBtn.disabled = false;
-      micBtn.disabled = false;
-      if (prevMode === "file") {
-        fileProgress.textContent = "";
-      }
-      setStatus("", "Idle");
-    }
-
-    micBtn.addEventListener("click", async () => {
-      if (streamMode === "mic") {
-        await stopStreaming(true);
-        return;
-      }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showError("Microphone API is unavailable in this browser context. Use http://localhost:8000 or Stream Audio File.");
-        return;
-      }
-      try {
-        micBtn.disabled = true;
-        fileStreamBtn.disabled = true;
-        setStatus("loading", "Requesting mic & loading models...");
-        micStream = await navigator.mediaDevices.getUserMedia({
-          audio: { channelCount: 1, echoCancellation: true, autoGainControl: true, noiseSuppression: false },
-        });
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        sessionStartPerf = performance.now();
-        ws = await openCaptionSocket(audioCtx.sampleRate);
-        await attachMicCapture(audioCtx, micStream, ws);
-        streamMode = "mic";
-        micBtn.disabled = false;
-        micBtn.textContent = "Stop Captions";
-        micBtn.classList.add("active-stop");
-        renderActiveCaption("", "", "Listening...");
-      } catch (err) {
-        showError(`Microphone start failed: ${err.message}`);
-        await stopStreaming(false);
-      }
-    });
-
-    fileStreamBtn.addEventListener("click", async () => {
-      if (streamMode === "file") {
-        await stopStreaming(true);
-        return;
-      }
-      filePicker.value = "";
-      filePicker.click();
-    });
-
-    filePicker.addEventListener("change", async () => {
-      const file = filePicker.files && filePicker.files[0];
-      if (!file) return;
-      try {
-        micBtn.disabled = true;
-        fileStreamBtn.textContent = "Stop File Stream";
-        setStatus("loading", "Decoding audio & loading models...");
-        const rawBuf = await file.arrayBuffer();
-        const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const decoded = await tmpCtx.decodeAudioData(rawBuf);
-        await tmpCtx.close();
-
-        const targetSr = 48000;
-        const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * targetSr), targetSr);
-        const src = offline.createBufferSource();
-        src.buffer = decoded;
-        src.connect(offline.destination);
-        src.start(0);
-        const rendered = await offline.startRendering();
-        const pcm48k = rendered.getChannelData(0);
-
-        sessionStartPerf = performance.now();
-        ws = await openCaptionSocket(targetSr);
-        streamMode = "file";
-        fileAbort = new AbortController();
-        renderActiveCaption("", "", "Streaming audio file...");
-
-        filePlayCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const playSrc = filePlayCtx.createBufferSource();
-        playSrc.buffer = decoded;
-        playSrc.connect(filePlayCtx.destination);
-        playSrc.start(0);
-
-        const chunkLen = 4096;
-        const chunkMs = (chunkLen / targetSr) * 1000;
-        const totalSamples = pcm48k.length + targetSr; // +1.0s trailing silence for endpointing
-        const t0 = performance.now();
-        for (let offset = 0, idx = 0; offset < totalSamples; offset += chunkLen, idx++) {
-          if (fileAbort.signal.aborted || !ws || ws.readyState !== WebSocket.OPEN) break;
-          const slice = new Float32Array(chunkLen);
-          if (offset < pcm48k.length) {
-            slice.set(pcm48k.subarray(offset, Math.min(pcm48k.length, offset + chunkLen)));
-          }
-          ws.send(float32ToPcm16Buffer(slice));
-          const playedSec = Math.min(decoded.duration, offset / targetSr);
-          fileProgress.textContent = `${file.name}: ${playedSec.toFixed(1)}s / ${decoded.duration.toFixed(1)}s`;
-          const targetTime = t0 + (idx + 1) * chunkMs;
-          const waitMs = targetTime - performance.now();
-          if (waitMs > 0) {
-            await new Promise((r) => setTimeout(r, waitMs));
-          }
-        }
-        if (streamMode === "file") {
-          await stopStreaming(true);
-        }
-      } catch (err) {
-        showError(`File stream failed: ${err.message}`);
-        await stopStreaming(false);
-      }
-    });
-
-    function downloadText(filename, content, mime = "text/plain") {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    document.getElementById("copyBtn").addEventListener("click", async () => {
-      const txt = utterances.map((u) => u.text).join("\n");
-      if (!txt) return;
-      try {
-        await navigator.clipboard.writeText(txt);
-      } catch (err) {
-        showError(`Clipboard copy failed: ${err.message}`);
-      }
-    });
-
-    document.getElementById("txtBtn").addEventListener("click", () => {
-      const lines = utterances.map((u) => `[${formatSrtTime(u.startSec).slice(0, 8)}]${u.bookmarked ? " [★]" : ""} ${u.text}`);
-      downloadText("livecaption_transcript.txt", lines.join("\n"));
-    });
-
-    document.getElementById("srtBtn").addEventListener("click", () => {
-      const srt = utterances.map((u, idx) => (
-        `${idx + 1}\n${formatSrtTime(u.startSec)} --> ${formatSrtTime(u.endSec)}\n${u.text}\n`
-      )).join("\n");
-      downloadText("livecaption_subtitles.srt", srt);
-    });
-
-    document.getElementById("jsonBtn").addEventListener("click", () => {
-      downloadText(
-        "livecaption_metrics.json",
-        JSON.stringify({ stats: latestStats, utterances }, null, 2),
-        "application/json"
-      );
-    });
-
-    document.getElementById("clearBtn").addEventListener("click", () => {
-      utterances = [];
-      latestStats = null;
-      prevLinesEl.innerHTML = "";
-      renderActiveCaption("", "", "Press Start Mic Captions or Stream Audio File to begin live captions...");
-      transcriptList.innerHTML = `<div style="color: var(--muted); font-size: 0.9rem;">Finalized utterances appear here with timestamps, SNR, and latency telemetry.</div>`;
-      updateMetricsPanel({ utterances: 0, df_engagement_pct: 0 });
-      firstLatText.textContent = "-- ms";
-      latText.textContent = "-- ms";
-      rtfText.textContent = "--";
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "clear" }));
-      }
-    });
-
-    fetch("/api/status")
-      .then((r) => {
-        if (!r.ok) {
-          throw new Error(`HTTP ${r.status}`);
-        }
-        return r.json();
-      })
-      .then((data) => {
-        if (data.engine_by_language && typeof data.engine_by_language === "object") {
-          engineByLanguage = data.engine_by_language;
-        }
-        if (data.default_engine && [...engineSelect.options].some((o) => o.value === data.default_engine)) {
-          engineSelect.value = data.default_engine;
-        }
-        const badgeEngine = engineSelect.value === "auto"
-          ? (engineByLanguage[languageEl.value] || data.default_engine || engineSelect.value)
-          : (data.default_engine || engineSelect.value);
-        updateEngineBadge(badgeEngine);
-      })
-      .catch((err) => console.warn("Status fetch failed:", err));
-  </script>
+  <dialog id="historyDialog" class="history-dialog" aria-labelledby="historyDialogTitle">
+    <div class="history-dialog-head">
+      <h2 id="historyDialogTitle">Riwayat Latihan</h2>
+      <div class="history-dialog-actions">
+        <button id="clearAllHistory" type="button" class="text-button">Hapus semua</button>
+        <button id="closeHistory" type="button" class="secondary">Tutup</button>
+      </div>
+    </div>
+    <p class="lead">Buka latihan sebelumnya untuk memutar ulang rekaman, meninjau poin, atau membandingkan antar-take.</p>
+    <ul id="historyList" class="history-list"></ul>
+  </dialog>
 </body>
 </html>

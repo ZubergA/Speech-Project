@@ -32,3 +32,6 @@ Thumbs.db
 *.flac
 *.pdf
 *.docx
+
+# Local documentation
+docs/

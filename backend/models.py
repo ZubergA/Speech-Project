@@ -11,6 +11,8 @@ from df.enhance import enhance, init_df
 from faster_whisper import WhisperModel
 from silero_vad import load_silero_vad
 
+from whisper_runtime import COMPUTE_TYPE, DEVICE
+
 VALID_MODEL_SIZES = ["tiny", "base", "small", "medium", "large-v3"]
 DEFAULT_LIVE_MODEL = "base"
 DEFAULT_EVAL_MODEL = "base"
@@ -49,16 +51,17 @@ def create_vad_detector() -> SileroVADDetector:
 
 
 def get_whisper_model(size: str) -> WhisperModel:
-    """Validate and lazily load a cached Faster-Whisper CPU int8 model."""
+    """Validate and lazily load a cached Faster-Whisper model for the active device."""
     if size not in VALID_MODEL_SIZES:
         raise ValueError(
             f"Invalid model_size '{size}'. Valid options: {', '.join(VALID_MODEL_SIZES)}."
         )
     with _whisper_lock:
         if size not in _whisper_models:
-            _whisper_models[size] = WhisperModel(
-                size, device="cpu", compute_type="int8", cpu_threads=CPU_THREADS
-            )
+            kwargs: dict[str, Any] = {"device": DEVICE, "compute_type": COMPUTE_TYPE}
+            if DEVICE == "cpu":
+                kwargs["cpu_threads"] = CPU_THREADS
+            _whisper_models[size] = WhisperModel(size, **kwargs)
         return _whisper_models[size]
 
 

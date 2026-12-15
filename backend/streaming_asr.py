@@ -318,12 +318,11 @@ def create_stream_adapter(engine: str) -> MoonshineStreamAdapter | ZipformerStre
 
 
 def preload_default_engine() -> None:
-    """Concurrently warm up EN, JA, and ID native streaming engines and DFNet3."""
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    """Concurrently warm up ID and EN native streaming engines and DFNet3 (JA stays lazy)."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
         futures = [
-            pool.submit(_get_moonshine_transcriber, "moonshine_small_en"),
-            pool.submit(_get_moonshine_transcriber, "moonshine_tiny_ja"),
             pool.submit(_get_zipformer_recognizer, "zipformer_id"),
+            pool.submit(_get_moonshine_transcriber, "moonshine_small_en"),
             pool.submit(get_deepfilter),
         ]
         for fut in futures:
@@ -340,6 +339,6 @@ def get_loaded_streaming_engines() -> list[str]:
 
 
 def is_default_streaming_loaded() -> bool:
-    """Return True if EN, JA, and ID default native engines are loaded in memory."""
+    """Return True if default ID and EN native streaming engines are loaded in memory."""
     loaded = set(get_loaded_streaming_engines())
-    return set(ENGINE_BY_LANGUAGE.values()).issubset(loaded)
+    return {"zipformer_id", "moonshine_small_en"}.issubset(loaded)

@@ -3,6 +3,7 @@
 import base64
 from contextlib import suppress
 import io
+import logging
 import os
 import shutil
 import subprocess
@@ -16,17 +17,39 @@ import torch
 import torchaudio
 
 VALID_NOISE_TYPES = ("pink", "white", "fan")
+logger = logging.getLogger("pelatih_presentasi")
 
 
 def find_ffmpeg() -> str:
-    """Locate ffmpeg on PATH or in ~/.local/bin, raising FileNotFoundError if absent."""
+    """Locate ffmpeg via FFMPEG_PATH, PATH, ~/.local/bin, or imageio-ffmpeg."""
+    env_path = os.environ.get("FFMPEG_PATH", "").strip()
+    if env_path and Path(env_path).is_file():
+        return env_path
+
     found = shutil.which("ffmpeg")
     if found:
         return found
+
     local_bin = Path.home() / ".local" / "bin" / "ffmpeg"
     if local_bin.is_file() and os.access(local_bin, os.X_OK):
         return str(local_bin)
-    raise FileNotFoundError("ffmpeg executable was not found on PATH or ~/.local/bin.")
+
+    try:
+        import imageio_ffmpeg  # type: ignore[import-not-found]
+    except ImportError:
+        exe = ""
+    else:
+        try:
+            exe = imageio_ffmpeg.get_ffmpeg_exe() or ""
+        except (OSError, RuntimeError) as exc:
+            logger.debug("imageio_ffmpeg fallback failed: %s", exc)
+            exe = ""
+    if exe and Path(exe).is_file():
+        return exe
+
+    raise FileNotFoundError(
+        "ffmpeg executable was not found via FFMPEG_PATH, PATH, ~/.local/bin, or imageio-ffmpeg."
+    )
 
 
 def _run_ffmpeg_decode(ffmpeg_bin: str, input_path: str) -> bytes:
@@ -230,4 +253,44 @@ class StreamingDenoiser:
         if out.size > 0:
             self._last_sample = float(out[-1])
         return out, denoise_ms
+
+
+def _build_atempo_filter(speed: float) -> str:
+    """Build chained ffmpeg atempo filters when speed falls outside [0.5, 2.0]."""
+    factors: list[float] = []
+    rem = float(speed)
+    while rem < 0.5:
+        factors.append(0.5)
+        rem /= 0.5
+    while rem > 2.0:
+        factors.append(2.0)
+        rem /= 2.0
+    factors.append(rem)
+    return ",".join(f"atempo={factor:.6f}" for factor in factors)
+
+
+def time_stretch_48k(audio_48k: np.ndarray, speed: float, sample_rate: int = 48000) -> np.ndarray:
+    """Pitch-preserving time stretch via ffmpeg atempo for speaking-speed experiments."""
+    if speed <= 0.0:
+        raise ValueError(f"speed must be positive, got {speed}.")
+    if audio_48k.size == 0 or abs(speed - 1.0) < 1e-4:
+        return audio_48k.astype(np.float32, copy=True)
+    ffmpeg_bin = find_ffmpeg()
+    pcm_in = np.ascontiguousarray(audio_48k, dtype="<f4").tobytes()
+    proc = subprocess.run(
+        [
+            ffmpeg_bin, "-y",
+            "-f", "f32le", "-ar", str(sample_rate), "-ac", "1", "-i", "pipe:0",
+            "-filter:a", _build_atempo_filter(speed),
+            "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(sample_rate), "pipe:1",
+        ],
+        input=pcm_in,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err_text = proc.stderr.decode("utf-8", errors="replace").strip()
+        last_line = err_text.splitlines()[-1] if err_text else "Unknown ffmpeg error"
+        raise RuntimeError(f"Failed to time-stretch audio: {last_line}")
+    return np.frombuffer(proc.stdout, dtype="<f4").copy()
 
