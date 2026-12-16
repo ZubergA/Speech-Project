@@ -1,4 +1,4 @@
-"""Server lokal untuk Pelatih Presentasi. Jalankan: python serve.py --buka"""
+"""Server lokal untuk PaceCheck. Jalankan: python backend/serve.py --buka"""
 
 import json
 import logging
@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import engine
 
 PORT = 8020
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 PAGES = {"/", "/index.html", "/styles.css", "/app.js", "/metrics.js", "/worker.js", "/capture.js"}
 MAX_AUDIO = 16000 * 4 * 30  # 30 detik
@@ -47,7 +48,7 @@ class Handler(SimpleHTTPRequestHandler):
     }
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(Path(__file__).resolve().parent), **kwargs)
+        super().__init__(*args, directory=str(FRONTEND), **kwargs)
 
     def end_headers(self):
         # Dua header pertama membuka multi-thread, supaya Whisper di CPU lebih cepat.
@@ -115,7 +116,7 @@ if __name__ == "__main__":
             webbrowser.open(url)
         sys.exit(1)
     print(
-        f"Pelatih Presentasi jalan di {url}\nBuka di Chrome atau Edge. Tutup jendela ini untuk berhenti.",
+        f"PaceCheck jalan di {url}\nBuka di Chrome atau Edge. Tutup jendela ini untuk berhenti.",
         flush=True,
     )
     if open_browser:

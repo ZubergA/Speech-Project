@@ -3,7 +3,7 @@ import {
 } from "./metrics.js";
 
 const RATE = 16000;
-const STORE = "pelatih-presentasi";
+const STORE = "pacecheck";
 const ICON = {
   yes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>',
   part: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="4 3"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" stroke="none"/></svg>',
@@ -70,7 +70,7 @@ function starter(row) {
 
 setup.points = outline(setup.title).map(starter);
 try {
-  const saved = JSON.parse(localStorage.getItem(STORE));
+  const saved = JSON.parse(localStorage.getItem(STORE) ?? localStorage.getItem("pelatih-presentasi"));
   if (saved && Array.isArray(saved.points)) {
     const legacy = saved.wpm === undefined && saved.points.length === setup.points.length &&
       setup.points.every((p, i) => p.name === saved.points[i]?.name && p.words === saved.points[i]?.words);

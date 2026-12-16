@@ -1,4 +1,4 @@
-"""Run the local presentation coach from a fresh checkout."""
+"""Run PaceCheck locally from a fresh checkout."""
 
 import os
 import subprocess
@@ -6,8 +6,9 @@ import sys
 import venv
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent / "pelatih-presentasi-web"
-ENV = APP / ".venv"
+ROOT = Path(__file__).resolve().parent
+BACKEND = ROOT / "backend"
+ENV = ROOT / ".venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
@@ -21,14 +22,14 @@ def main() -> int:
         print("Checking Whisper Base dependencies…", flush=True)
         subprocess.run(
             [PYTHON, "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", "requirements.txt"],
-            cwd=APP,
+            cwd=BACKEND,
             check=True,
         )
-        return subprocess.call([PYTHON, "serve.py", "--buka"], cwd=APP)
+        return subprocess.call([PYTHON, "serve.py", "--buka"], cwd=BACKEND)
     except subprocess.CalledProcessError as error:
         sys.exit(f"Setup failed (exit {error.returncode}). Check pip, venv and the error above.")
     except OSError as error:
-        sys.exit(f"Could not start the presentation coach: {error}")
+        sys.exit(f"Could not start PaceCheck: {error}")
     except KeyboardInterrupt:
         return 130
 

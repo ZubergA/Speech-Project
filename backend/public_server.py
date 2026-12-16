@@ -7,7 +7,6 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from uuid import UUID
 
 import numpy as np
@@ -19,7 +18,7 @@ from starlette.routing import Route
 
 import serve
 
-ROOT = Path(__file__).resolve().parent
+ROOT = serve.FRONTEND
 HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "credentialless",
