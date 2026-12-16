@@ -4,9 +4,9 @@ title Pelatih Presentasi
 cd /d "%~dp0"
 rem Di luar folder ini supaya alamatnya pendek; Windows gagal memuat Whisper dari alamat yang terlalu panjang.
 set "MESIN=%USERPROFILE%\.pelatih-presentasi"
-if exist "%MESIN%\siap-v2.txt" goto jalan
+if exist "%MESIN%\siap-v3.txt" goto jalan
 
-echo Menyiapkan Whisper dan Zipformer. Ini cukup sekali dan butuh internet...
+echo Menyiapkan Whisper Base. Ini cukup sekali dan butuh internet...
 set "PY=python"
 where python >nul 2>nul
 if errorlevel 1 set "PY=py"
@@ -14,7 +14,7 @@ if errorlevel 1 set "PY=py"
 if errorlevel 1 goto gagal
 "%MESIN%\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto gagal
-echo ok> "%MESIN%\siap-v2.txt"
+echo ok> "%MESIN%\siap-v3.txt"
 
 :jalan
 "%MESIN%\Scripts\python.exe" serve.py --buka

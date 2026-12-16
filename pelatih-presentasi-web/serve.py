@@ -11,34 +11,29 @@ from typing import ClassVar
 from urllib.parse import parse_qs, urlsplit
 
 import engine
-import zipformer
 
 PORT = 8020
 ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 PAGES = {"/", "/index.html", "/styles.css", "/app.js", "/metrics.js", "/worker.js", "/capture.js"}
-PAGES.update({"/PRESENTASI.pdf", "/bukti/id-original-base.json", "/bukti/id-original-zipformer.json"})
 MAX_AUDIO = 16000 * 4 * 30  # 30 detik
 
 
 def inference(path: str, query: dict[str, str], body: bytes) -> dict | None:
-    language = query.get("language", "id")
+    language = query.get("language", "auto")
     size = query.get("size")
     final = query.get("final") == "1"
-    session = query.get("session", "")
-    if language not in ("id", "en"):
+    if language not in ("auto", "id", "en"):
         raise ValueError("Invalid language.")
+    if size not in (None, "", "base"):
+        raise ValueError("Only Whisper Base is supported.")
     if path == "/engine/cancel":
-        return zipformer.cancel(session)
-    if path == "/engine/stream" and zipformer.AVAILABLE:
-        return zipformer.feed(session, language, int(query.get("offset", "-1")), body, final)
-    if path == "/engine/load" and size == "zipformer":
-        return zipformer.load(language, engine.CPU_THREADS)
+        return {}
     if not engine.AVAILABLE:
         raise RuntimeError("Whisper unavailable.")
     if path == "/engine/load":
-        return engine.load(size, query.get("device") == "cpu")
+        return engine.load("base", cpu=query.get("device", "cpu") != "cuda")
     if path == "/engine/transcribe":
-        return engine.transcribe(body, language, final, size, query.get("device"))
+        return engine.transcribe(body, language, final, "base", query.get("device"))
     return None
 
 
@@ -72,7 +67,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/engine":
-            self.reply(200, {"available": engine.AVAILABLE, "zipformer": zipformer.AVAILABLE})
+            self.reply(200, {"available": engine.AVAILABLE})
         elif path in PAGES:
             super().do_GET()
         else:

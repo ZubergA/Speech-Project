@@ -1,10 +1,7 @@
-// PCM 16 kHz → Silero VAD → Whisper per segmen atau Zipformer streaming.
+// PCM 16 kHz → Silero VAD → Whisper Base per segmen.
 
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
-const MODELS = {
-  base: ["onnx-community/whisper-base", "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c"],
-  small: ["onnx-community/whisper-small", "36050c46d777d46dc4b5f43f6d90574fc38f8732"],
-};
+const MODEL = ["onnx-community/whisper-base", "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c"];
 const RATE = 16000;
 const FRAME = 512;                 // 32 ms, ukuran yang diminta Silero VAD
 const CONTEXT = 64;                // Silero v5 butuh 64 sampel sebelumnya
@@ -22,19 +19,18 @@ const post = (type, data = {}) => self.postMessage({ type, ...data });
 
 async function ask(path, body) {
   const response = await fetch(path, { method: "POST", body });
+  if (response.status === 429 || response.status === 503) throw new Error("server-busy");
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
   return result;
 }
 
-async function load({ size, where, language }) {
-  const streaming = size === "zipformer";
-  const browser = !streaming && ["gpu", "cpu"].includes(where);
+async function load({ where = "auto", language = "auto" }) {
+  const browser = ["gpu", "cpu"].includes(where);
   const server = browser ? {} : await fetch("engine").then((r) => r.json()).catch(() => ({}));
-  if (streaming && !server.zipformer) throw new Error("zipformer-unavailable");
-  if (!streaming && where === "python" && !server.available) throw new Error("python-unavailable");
-  const local = streaming || server.available;
-  if (!local && engine?.size === size && engine.where === where && engine.dispose) return;
+  if (where === "python" && !server.available) throw new Error("python-unavailable");
+  const local = !browser && Boolean(server.available);
+  if (!local && engine?.where === where && engine.dispose) return;
 
   lib ??= await import(LIB);
   const { env, AutoModel } = lib;
@@ -43,24 +39,24 @@ async function load({ size, where, language }) {
   vadModel ??= await AutoModel.from_pretrained("onnx-community/silero-vad", { config: { model_type: "custom" }, dtype: "fp32", device: "wasm" });
   await engine?.dispose?.();
   engine = null;
-  engine = local ? await loadLocal(size, where, language) : await loadInBrowser(size, where);
-  Object.assign(engine, { size, where, streaming });
+  engine = local ? await loadLocal(language) : await loadInBrowser(where);
+  Object.assign(engine, { size: "base", where });
 }
 
-async function loadLocal(size, where, language) {
-  post("loading", { size });
-  const device = where === "python" ? "cpu" : "auto";
-  const info = await ask(`engine/load?size=${size}&language=${language}&device=${device}`);
+async function loadLocal(language = "auto") {
+  post("loading", { size: "base" });
+  const session = crypto.randomUUID();
+  const info = await ask(`engine/load?size=base&language=${language}&device=cpu&session=${session}`);
   const label = info.device === "cuda" ? "GPU NVIDIA (Python)" : "CPU (Python)";
-  const path = `engine/transcribe?size=${size}&device=${info.device}`;
+  const path = `engine/transcribe?size=base&device=${info.device}&session=${session}`;
   return {
-    ...info, label,
+    ...info, label, session,
     run: async (audio, lang, final) =>
-      (await ask(`${path}&language=${lang}&final=${final ? 1 : 0}`, audio)).text,
+      ask(`${path}&language=${lang}&final=${final ? 1 : 0}`, audio),
   };
 }
 
-async function loadInBrowser(size, where) {
+async function loadInBrowser(where) {
   const { env, pipeline } = lib;
   const adapter = where === "cpu" ? null : await navigator.gpu?.requestAdapter().catch(() => null);
   const choices = [{ device: "wasm", dtype: "q8" }];
@@ -69,7 +65,7 @@ async function loadInBrowser(size, where) {
     // Jangan pakai fp16: di GPU Intel hasilnya teks acak.
     choices.unshift({ device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } });
   }
-  const [name, revision] = MODELS[size];
+  const [name, revision] = MODEL;
   for (const choice of choices) {
     const files = new Map();
     try {
@@ -87,10 +83,14 @@ async function loadInBrowser(size, where) {
       return {
         label: choice.device === "webgpu" ? `GPU ${adapter.info?.vendor || ""} (browser)` : "CPU (browser)",
         dispose: () => model.dispose().catch((error) => console.warn("Model disposal failed", error)),
-        run: async (audio, language) => (await model(audio, {
-          language, task: "transcribe", return_timestamps: false,
-          max_new_tokens: Math.ceil(audio.length / RATE * 10) + 12,
-        })).text,
+        run: async (audio, language) => {
+          const opts = {
+            task: "transcribe", return_timestamps: false,
+            max_new_tokens: Math.ceil(audio.length / RATE * 10) + 12,
+          };
+          if (language && language !== "auto") opts.language = language;
+          return { text: (await model(audio, opts)).text, language: null };
+        },
       };
     } catch (error) {
       if (choice === choices.at(-1)) throw error;
@@ -124,7 +124,6 @@ const voicedFrames = (seg) => seg.probs.filter((f) => f.p > 0.5).length;
 function closeSegment(s, end) {
   const seg = s.seg;
   s.seg = null;
-  // Pertahankan objek yang sama bila draf Zipformer masih memperbarui posisi sampel.
   seg.end = end;
   if (voicedFrames(seg) >= MIN_VOICE) s.ready.push(seg);
   else post("clear");
@@ -143,35 +142,24 @@ function advance(s, p, at) {
     s.committed = seg.lastVoice + POSTROLL;
     closeSegment(s, s.committed);
   } else if (next - seg.start >= MAX_SEGMENT) {
-    // Kedua model memotong maju, tanpa mengirim ulang bingkai yang sudah diproses.
+    // Potong maju pada batas maksimum segmen agar tidak mengulang bingkai lama.
     s.committed = next;
     closeSegment(s, next);
   }
 }
 
-async function streamText(s, seg, end, final) {
-  const from = seg.drafted;
-  const query = new URLSearchParams({
-    session: s.session, language: s.language, offset: from - seg.start, final: final ? 1 : 0,
-  });
-  const audio = s.audio.slice(from - s.base, end - s.base);
-  const result = await ask("engine/stream?" + query, audio);
-  return result.text;
-}
-
-function cancelStream(s) {
+function releaseSession(s) {
   if (!s?.session) return;
-  ask("engine/cancel?session=" + s.session).catch((error) => console.warn("Stream cleanup failed", error));
+  ask("engine/cancel?session=" + s.session).catch((error) => console.warn("Session cleanup failed", error));
 }
 
 async function recognize(s, seg, end, final) {
-  const text = engine.streaming ? await streamText(s, seg, end, final)
-    : await engine.run(s.audio.slice(seg.start - s.base, end - s.base), s.language, final);
-  if (!engine.streaming && INVENTED.test(text.trim())) return [];
+  const { text = "", language = null } = await engine.run(s.audio.slice(seg.start - s.base, end - s.base), s.language, final);
+  if (INVENTED.test(text.trim())) return { words: [], language };
   const words = text.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   // Whisper kadang macet mengulang satu kata; sisakan dua.
-  const clean = engine.streaming ? words : words.filter((w, i) => !(i > 1 && w === words[i - 1] && w === words[i - 2]));
-  return timed(clean, seg, end);
+  const clean = words.filter((w, i) => !(i > 1 && w === words[i - 1] && w === words[i - 2]));
+  return { words: timed(clean, seg, end), language };
 }
 // Kata disebar di bagian yang benar-benar ada ucapannya, sebanding dengan panjang kata.
 function timed(words, seg, end) {
@@ -187,8 +175,8 @@ function timed(words, seg, end) {
 
 async function transcribeSegment(s, seg, end, final) {
   const started = performance.now();
-  const words = await recognize(s, seg, end, final);
-  if (live !== s) return cancelStream(s);
+  const { words, language } = await recognize(s, seg, end, final);
+  if (live !== s) return releaseSession(s);
   const ms = performance.now() - started;
   post("work", { ms });
   if (!final) {
@@ -200,7 +188,7 @@ async function transcribeSegment(s, seg, end, final) {
   }
   const voiced = seg.probs.filter((frame) => frame.p > 0.35 && frame.at < end);
   post(final ? "commit" : "partial", {
-    words, ms, start: seg.start / RATE, to: end / RATE,
+    words, language, ms, start: seg.start / RATE, to: end / RATE,
     voiceStart: voiced[0].at / RATE,
     voiceEnd: Math.min(end, voiced.at(-1).at + FRAME) / RATE,
   });
@@ -208,12 +196,7 @@ async function transcribeSegment(s, seg, end, final) {
 
 function needsDraft(s) {
   const seg = s.seg;
-  if (!seg) return false;
-  if (engine.streaming) {
-    const end = Math.min(s.vadAt, seg.lastVoice + POSTROLL);
-    return voicedFrames(seg) >= MIN_VOICE && end - seg.drafted >= RATE * 0.08;
-  }
-  if (voicedFrames(seg) < 10) return false;
+  if (!seg || voicedFrames(seg) < 10) return false;
   // Jangan ulangi inferensi untuk jeda saat menunggu akhir ujaran.
   if (s.vadAt - seg.lastVoice >= 0.16 * RATE) return false;
   // Menjelang batas paksa, jangan menunda final dengan draf yang belum sempat selesai.
@@ -266,6 +249,7 @@ async function decode(s) {
       await transcribeSegment(s, s.seg, end, false);
     } else {
       if (s.stopping) {
+        releaseSession(s);
         live = null;
         post("done");
       }
@@ -294,12 +278,12 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.type === "load") {
       await load(data);
-      const { label, size, draft = size, threads, checkpoint } = engine;
-      post("ready", { label, size, draft, threads, checkpoint });
+      const { label, threads } = engine;
+      post("ready", { label, size: "base", draft: "base", threads });
     } else if (data.type === "start") {
       live = {
-        session: engine.streaming ? crypto.randomUUID() : null,
-        language: data.language, audio: new Float32Array(RATE * 60), base: 0, end: 0, vadAt: 0, committed: 0,
+        session: engine.session ?? null,
+        language: data.language || "auto", audio: new Float32Array(RATE * 60), base: 0, end: 0, vadAt: 0, committed: 0,
         seg: null, ready: [], draftCost: 0, stopping: false, busy: false, detecting: false, speaking: false,
         context: new Float32Array(CONTEXT), vadState: new lib.Tensor("float32", new Float32Array(256), [2, 1, 128]),
       };
@@ -310,12 +294,12 @@ self.onmessage = async ({ data }) => {
       live.stopping = true;
       await pump(live);
     } else if (data.type === "cancel") {
-      cancelStream(live);
+      releaseSession(live);
       live = null;
     }
   } catch (error) {
     if (live !== session) return;
-    cancelStream(session);
+    releaseSession(session);
     live = null;
     post("error", { detail: String(error?.message || error) });
   }

@@ -1,5 +1,13 @@
 export const PACE_WINDOW = 10;
+export const PACE_SPREAD = 20;
 export const paceBetween = (words, from, to) => words.filter((w) => w.t > from && w.t <= to).length / (to - from) * 60;
+
+export function paceBand(value, spread = PACE_SPREAD) {
+  const blank = value === "" || value == null || (typeof value === "string" && !value.trim());
+  const parsed = blank ? 130 : Number(value);
+  const target = Math.round(Math.max(80, Math.min(220, Number.isFinite(parsed) ? parsed : 130)));
+  return { target, min: target - spread, max: target + spread };
+}
 
 export function livePace({ words, voiceStart, to }, elapsed) {
   const from = Math.max(to - PACE_WINDOW, voiceStart ?? to);
@@ -113,6 +121,142 @@ export function withNoise(audio, snrDb = 10, seed = 6822001, language = "id") {
   return mixed;
 }
 
+const SUFFIX_RULES = [
+  ["lah", ""], ["kah", ""], ["tah", ""], ["pun", ""],
+  ["ku", ""], ["mu", ""], ["nya", ""],
+  ["kan", ""], ["an", ""], ["i", ""],
+  ["ing", ""], ["ied", "y"], ["ies", "y"], ["ed", ""], ["es", ""], ["s", ""],
+  ["ly", ""], ["ment", ""], ["tion", ""],
+];
+
+// Awalan 3–4 huruf mengizinkan sisa >= 3 huruf; awalan 2 huruf butuh >= 4 agar kata seperti "dia"/"kena" aman.
+const PREFIX_RULES = [
+  ["meng", "k", 3], ["meny", "s", 3], ["men", "t", 3], ["mem", "p", 3],
+  ["peng", "k", 3], ["peny", "s", 3], ["pen", "t", 3], ["pem", "p", 3],
+  ["ber", "", 3], ["ter", "", 3], ["per", "", 3],
+  ["me", "", 4], ["pe", "", 4], ["di", "", 4], ["ke", "", 4],
+];
+
+export function stemVariants(word) {
+  const clean = normal(word).split(" ")[0] || "";
+  if (!clean) return new Set();
+  const seen = new Set([clean]);
+  const queue = [[clean, 0]];
+  while (queue.length) {
+    const [cur, depth] = queue.shift();
+    if (depth >= 3) continue;
+    for (const [suf, rep] of SUFFIX_RULES) {
+      if (!cur.endsWith(suf)) continue;
+      const next = cur.slice(0, cur.length - suf.length) + rep;
+      if (next.length >= 3 && !seen.has(next)) { seen.add(next); queue.push([next, depth + 1]); }
+    }
+  }
+  for (const v of [...seen]) {
+    for (const [pref, nasal, minLen] of PREFIX_RULES) {
+      if (!v.startsWith(pref)) continue;
+      const rest = v.slice(pref.length);
+      if (rest.length < minLen) continue;
+      seen.add(rest);
+      if (nasal) seen.add(nasal + rest);
+    }
+  }
+  return seen;
+}
+
+export function sameWord(heard, key) {
+  const h = normal(heard).split(" ")[0] || "";
+  const k = normal(key).split(" ")[0] || "";
+  if (!h || !k) return 0;
+  if (h === k) return 2;
+  const hStems = stemVariants(h), kStems = stemVariants(k);
+  for (const hs of hStems) if (kStems.has(hs)) return 2;
+  for (const hs of hStems) {
+    for (const ks of kStems) {
+      if (Math.min(hs.length, ks.length) >= 5 && Math.abs(hs.length - ks.length) <= 1 && distance(hs, ks) <= 1) return 1;
+    }
+  }
+  return 0;
+}
+
+export function keysOf(point) {
+  const raw = String(point?.words || "").split(",").map(normal).filter(Boolean);
+  const fallback = normal(point?.name || "");
+  const unique = [...new Set(raw.length ? raw : (fallback ? [fallback] : []))];
+  return unique.map((phrase) => ({ phrase, parts: phrase.split(" ").filter(Boolean) })).filter((k) => k.parts.length > 0);
+}
+
+export function findKeys(words, keys) {
+  const tokens = (words || []).flatMap((w, i) => {
+    const clean = normal(w?.text);
+    return clean ? clean.split(" ").map((text) => ({ text, i })) : [];
+  });
+  const hits = [];
+  for (let start = 0; start < tokens.length; start++) {
+    for (let keyIndex = 0; keyIndex < (keys || []).length; keyIndex++) {
+      const { phrase, parts } = keys[keyIndex];
+      if (!parts.length || start + parts.length > tokens.length) continue;
+      const scores = parts.map((part, k) => sameWord(tokens[start + k].text, part));
+      if (scores.every(Boolean)) {
+        hits.push({ keyIndex, phrase, from: tokens[start].i, to: tokens[start + parts.length - 1].i, exact: !scores.includes(1) });
+      }
+    }
+  }
+  return hits;
+}
+
+export const requiredCoverage = (count) => (count <= 1 ? 1 : Math.max(2, Math.ceil(count / 2)));
+
+function collectHits(words, keys) {
+  const hits = new Map();
+  for (const h of findKeys(words, keys)) {
+    const at = words[h.to]?.t ?? 0;
+    const heard = h.exact ? "" : words.slice(h.from, h.to + 1).map((w) => w.text).join(" ");
+    const prev = hits.get(h.phrase);
+    if (!prev) hits.set(h.phrase, { at, exact: h.exact, heard });
+    else {
+      if (at < prev.at) { prev.at = at; if (!prev.exact && !h.exact) prev.heard = heard; }
+      if (!prev.exact && h.exact) { prev.exact = true; prev.heard = ""; }
+    }
+  }
+  return hits;
+}
+
+export function evaluatePoint(point, committedWords, draftWords = []) {
+  point.latched ??= {};
+  for (const [phrase, hit] of collectHits(committedWords, point.keys)) {
+    const prev = point.latched[phrase];
+    if (!prev) point.latched[phrase] = { ...hit };
+    else {
+      if (hit.at < prev.at) prev.at = hit.at;
+      if (!prev.exact && hit.exact) { prev.exact = true; prev.heard = ""; }
+    }
+  }
+  const draftHits = collectHits(draftWords, point.keys);
+  const committed = [], combined = [], matched = [], missed = [], fuzzy = [];
+  for (const { phrase } of point.keys) {
+    const c = point.latched[phrase], entry = c ?? draftHits.get(phrase);
+    if (c) committed.push(c);
+    if (entry) {
+      combined.push(entry); matched.push(phrase);
+      if (!entry.exact && entry.heard) fuzzy.push(entry.heard);
+    } else missed.push(phrase);
+  }
+  const total = point.keys.length, required = requiredCoverage(total);
+  const committedCount = committed.length, hitCount = combined.length;
+  const status = committedCount >= required ? "covered" : hitCount >= required ? "tentative" : hitCount > 0 ? "partial" : "missed";
+  if (status === "covered") {
+    committed.sort((a, b) => a.at - b.at);
+    point.latchedAt ??= committed[required - 1].at;
+    point.at = point.latchedAt;
+  } else if (status === "tentative") {
+    combined.sort((a, b) => a.at - b.at);
+    point.at = combined[required - 1].at;
+  } else point.at = null;
+  return Object.assign(point, {
+    status, hitCount, committedCount, required, total, matched, missed, heard: [...new Set(fuzzy)].join(", "),
+  });
+}
+
 // Satu suara per frasa unik. Pencocokan persis memisahkan kesalahan ASR dari toleransi kartu.
 export function coaching(score, keywords, seconds) {
   const ref = " " + normal(score.reference) + " ";
@@ -126,33 +270,4 @@ export function coaching(score, keywords, seconds) {
     reference_wpm: rate(score.ref_words), transcript_wpm: rate(score.hyp_words),
     absolute_wpm_error: rate(Math.abs(score.ref_words - score.hyp_words)),
   };
-}
-
-function validReplay(r) {
-  const finite = (v) => Number.isFinite(v) && v >= 0;
-  const validLatency = (s) => s && Number.isInteger(s.count) && s.count >= 0 &&
-    (s.count ? finite(s.p50) && finite(s.p95) : s.p50 === null && s.p95 === null);
-  const m = r?.evaluation;
-  return r?.source === "file" && r.complete && !r.error && /^[a-f0-9]{64}$/.test(r.audio_sha256) &&
-    ["id", "en"].includes(r.language) && ["original", "noise", "fast", "technical", "long"].includes(r.condition) &&
-    r.duration_s > 0 && finite(r.duration_s) && finite(r.real_time_factor) &&
-    Array.isArray(r.vad_segments_s) && Array.isArray(r.points) && r.points.every((p) => typeof p?.keywords === "string") &&
-    ["first_partial", "draft", "final"].every((key) => validLatency(r.latency_ms?.[key])) &&
-    typeof m?.reference === "string" && normal(m.reference) && finite(m.wer_pct) &&
-    (m.cer_pct === null || finite(m.cer_pct)) && (m.keyword_recall_pct === null || finite(m.keyword_recall_pct)) &&
-    finite(m.absolute_wpm_error);
-}
-
-export function comparisonIssue(a, b) {
-  if (![a, b].every(validReplay)) return "incomplete";
-  if (new Set([a.engine, b.engine]).size !== 2 || ![a, b].every((r) => ["base", "zipformer"].includes(r.engine))) return "models";
-  if (a.audio_sha256 !== b.audio_sha256 || a.duration_s !== b.duration_s) return "audio";
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-  if (a.condition !== b.condition || a.language !== b.language || !same(a.noise, b.noise)) return "condition";
-  if (a.device !== "CPU (Python)" || a.device !== b.device || !Number.isInteger(a.cpu_threads) ||
-      a.cpu_threads < 1 || a.cpu_threads !== b.cpu_threads) return "device";
-  if (!same(a.vad_segments_s, b.vad_segments_s)) return "vad";
-  const keys = (r) => r.points.map((p) => [p.name, p.keywords]);
-  if (!same(keys(a), keys(b)) || normal(a.evaluation.reference) !== normal(b.evaluation.reference)) return "reference";
-  return null;
 }

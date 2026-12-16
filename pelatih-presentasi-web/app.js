@@ -1,9 +1,12 @@
-import { coaching, comparisonIssue, distance, evaluate, latency, livePace, normal, paceBetween, PACE_WINDOW, summary, withNoise } from "./metrics.js";
+import {
+  coaching, evaluate, evaluatePoint, findKeys, keysOf, latency, livePace, normal, paceBand, paceBetween, PACE_WINDOW, summary, withNoise,
+} from "./metrics.js";
 
 const RATE = 16000;
 const STORE = "pelatih-presentasi";
 const ICON = {
   yes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>',
+  part: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-dasharray="4 3"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" stroke="none"/></svg>',
   no: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/></svg>',
   miss: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.6v.1"/></svg>',
 };
@@ -13,7 +16,7 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">"
 const clock = (s) => Math.floor(Math.round(s) / 60) + ":" + String(Math.round(s) % 60).padStart(2, "0");
 const sampleTitle = { id: "Banjir di Kota Besar", en: "Flooding in Big Cities" };
 const setup = {
-  title: sampleTitle.id, target: "60", wpm: "", language: "id", models: {}, where: "auto",
+  title: sampleTitle.id, target: "60", wpm: 130, language: "id", where: "auto",
   points: [],
 };
 const t = (id, en) => setup.language === "en" ? en : id;
@@ -72,12 +75,11 @@ try {
     const legacy = saved.wpm === undefined && saved.points.length === setup.points.length &&
       setup.points.every((p, i) => p.name === saved.points[i]?.name && p.words === saved.points[i]?.words);
     if (legacy) saved.points = setup.points;
-    const { size, ...settings } = saved;
+    const { size, models, ...settings } = saved;
     Object.assign(setup, settings);
-    // Versi lama menyimpan Base otomatis meski pengguna belum memilih model.
-    if (size && size !== "auto" && (size !== "base" || setup.where !== "auto")) {
-      setup.models[setup.language] = size;
-    }
+    if (!["id", "en"].includes(setup.language)) setup.language = "id";
+    setup.wpm = paceBand(setup.wpm).target;
+    if (!["auto", "python", "gpu", "cpu"].includes(setup.where)) setup.where = "auto";
     if (setup.language === "en" && legacy) translateStarters("id");
   }
 } catch (error) { console.warn("Cannot restore presentation settings", error); }
@@ -105,6 +107,10 @@ function localize() {
     element.firstChild.data = t(element.dataset.id, element.dataset.en);
   }
   document.querySelector(".steps").ariaLabel = t("Tahap latihan", "Practice steps");
+  $("langToggle").ariaLabel = t("Bahasa tampilan", "Display language");
+  for (const button of $("langToggle").querySelectorAll("button[data-lang]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.lang === setup.language));
+  }
   $("reference").placeholder = t(refPlaceholder, $("reference").dataset.enPlaceholder);
   $("talkTitle").value = setup.title;
   $("cardStatus").textContent = "";
@@ -115,38 +121,35 @@ function localize() {
   $("saveAudio").download = t("latihan.wav", "practice.wav");
   setupError();
   selectSource();
-  selectModel();
-  renderComparison();
+  updateModelHint();
   renderSetup();
   updateHints();
 }
 
-const fields = { talkTitle: "title", target: "target", wpm: "wpm", language: "language", where: "where" };
+$("langToggle").addEventListener("click", ({ target }) => {
+  const button = target.closest("button[data-lang]");
+  if (!button || button.dataset.lang === setup.language) return;
+  const previous = setup.language;
+  setup.language = button.dataset.lang;
+  translateStarters(previous);
+  localize();
+  save();
+});
+
+const fields = { talkTitle: "title", target: "target", wpm: "wpm", where: "where" };
 for (const [id, key] of Object.entries(fields)) {
   $(id).value = setup[key];
   $(id).addEventListener("input", () => {
-    const previous = setup.language;
-    setup[key] = $(id).value;
-    if (key === "language") {
-      translateStarters(previous);
-      localize();
-    } else if (key === "title" || key === "wpm") updateHints();
+    setup[key] = key === "wpm" ? paceBand($(id).value).target : $(id).value;
+    if (key === "title" || key === "wpm") updateHints();
+    else if (key === "where") updateModelHint();
     save();
   });
 }
 
-function paceBand() {
-  const target = $("wpm").valueAsNumber;
-  return target ? { target, min: target - 10, max: target + 10 } : { target: null, min: 110, max: 160 };
-}
-
 function updateHints() {
-  const { min, max, target } = paceBand();
-  const valid = $("wpm").validity.valid;
-  $("wpm").setAttribute("aria-invalid", String(!valid));
-  const label = target ? t("Rentang latihan", "Practice range") : t("Rentang bawaan", "Default range");
-  $("paceHint").textContent = valid ? `${label} ${min}–${max} WPM`
-    : t("Masukkan angka bulat 50–300 WPM.", "Enter a whole number from 50 to 300 WPM.");
+  const { min, max, target } = paceBand($("wpm").value);
+  $("paceHint").textContent = `${target} WPM · ${t("Rentang", "Range")} ${min}–${max} WPM`;
   $("suggest").disabled = !normal(setup.title);
   $("suggest").textContent = t("Buat poin dari judul", "Use title to suggest points");
 }
@@ -213,35 +216,40 @@ function setupError(message = "") {
   $("formError").textContent = message;
   $("formError").hidden = !message;
 }
-let zipformerAvailable = true;
-$("size").addEventListener("input", () => {
-  setup.models[setup.language] = $("size").value;
-  selectModel();
-  save();
-});
+let pythonAvailable = true;
+let publicServer = false;
 
 async function checkModels() {
   try {
     const response = await fetch("engine");
-    zipformerAvailable = response.ok && (await response.json()).zipformer;
+    const server = response.ok ? await response.json() : {};
+    pythonAvailable = Boolean(server.available);
+    publicServer = Boolean(server.public);
   } catch (error) {
     console.warn("Cannot check Python models", error);
-    zipformerAvailable = false;
+    pythonAvailable = false;
+    publicServer = false;
   }
-  selectModel();
+  updateModelHint();
 }
 
-function selectModel() {
-  const fallback = setup.language === "id" && zipformerAvailable ? "zipformer" : "base";
-  $("size").value = setup.models[setup.language] ?? fallback;
-  const streaming = $("size").value === "zipformer";
-  $("where").disabled = streaming;
-  $("where").value = streaming ? "python" : setup.where;
-  $("modelHint").textContent = streaming
-    ? t("Zipformer memproses audio baru secara bertahap di CPU Python. Model mengikuti bahasa presentasi.",
-        "Zipformer processes new audio incrementally on the Python CPU. The model follows your presentation language.")
-    : t("Otomatis memakai Python jika tersedia, lalu browser. Pilih Python, CPU untuk perbandingan. Small bisa tertinggal saat bicara terus.",
-        "Automatic uses Python when available, then the browser. Select Python, CPU for comparisons. Small can fall behind during continuous speech.");
+function updateModelHint() {
+  if (publicServer) {
+    $("modelHint").textContent = t(
+      "Whisper Base memprioritaskan CPU Python server jika tersedia; jika penuh atau ingin tetap di perangkat sendiri, pilih Browser, GPU atau Browser, CPU.",
+      "Whisper Base prioritizes the server Python CPU when available; if busy or to stay on-device, choose Browser, GPU or Browser, CPU."
+    );
+    return;
+  }
+  $("modelHint").textContent = pythonAvailable
+    ? t(
+        "Whisper Base siap di CPU Python (INT8). Mode Otomatis memprioritaskan CPU Python, dengan cadangan browser.",
+        "Whisper Base is ready on the Python CPU (INT8). Automatic prioritizes Python CPU with browser fallback."
+      )
+    : t(
+        "Server Python tidak menyediakan Whisper Base; Mode Otomatis akan menjalankan Whisper Base di browser.",
+        "Python Whisper Base is unavailable; Automatic will run Whisper Base in the browser."
+      );
 }
 
 function selectSource() {
@@ -253,10 +261,6 @@ $("source").addEventListener("change", selectSource);
 
 $("form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!$("wpm").validity.valid) {
-    $("wpm").focus();
-    return;
-  }
   setup.points = setup.points.filter((p) => normal(p.name) || normal(p.words));
   save();
   renderSetup();
@@ -270,44 +274,10 @@ $("form").addEventListener("submit", (event) => {
 });
 
 /* ---------- Pencocokan kata kunci ---------- */
-const SUFFIX = /^(?:nya|kan|an|i|lah|kah|ku|mu|es|s|ed|ing|ly)*$/;
-// 2 = sama persis (boleh berakhiran), 1 = beda satu huruf pada kata panjang, 0 = bukan.
-function sameWord(heard, key) {
-  if (heard.startsWith(key) && SUFFIX.test(heard.slice(key.length))) return 2;
-  if (key.length < 8) return 0;
-  for (const n of [key.length, key.length - 1, key.length + 1]) {
-    if (heard.length >= n && SUFFIX.test(heard.slice(n)) && distance(heard.slice(0, n), key) <= 1) return 1;
-  }
-  return 0;
-}
-function keysOf(point) {
-  const keys = point.words.split(",").map(normal).filter(Boolean);
-  return (keys.length ? keys : [normal(point.name)]).map((k) => k.split(" "));
-}
-// Semua tempat kata kunci muncul: { from, to } adalah indeks kata.
-function findKeys(words, keys) {
-  const tokens = words.flatMap((w, i) => normal(w.text).split(" ").map((text) => ({ text, i })));
-  const hits = [];
-  for (let start = 0; start < tokens.length; start++) {
-    for (const key of keys) {
-      if (start + key.length > tokens.length) continue;
-      const scores = key.map((part, k) => sameWord(tokens[start + k].text, part));
-      if (scores.every(Boolean)) hits.push({ from: tokens[start].i, to: tokens[start + key.length - 1].i, exact: !scores.includes(1) });
-    }
-  }
-  return hits;
-}
 function markup(words) {
   const marked = new Set();
   for (const p of run.points) for (const h of findKeys(words, p.keys)) for (let i = h.from; i <= h.to; i++) marked.add(i);
   return words.map((w, i) => (marked.has(i) ? `<mark>${esc(w.text)}</mark>` : esc(w.text))).join(" ");
-}
-function checkPoints(words) {
-  for (const p of run.points) {
-    const hit = findKeys(words, p.keys)[0];
-    p.at = hit ? words[hit.to].t : null;
-    p.heard = hit && !hit.exact ? words.slice(hit.from, hit.to + 1).map((w) => w.text).join(" ") : "";
-  }
 }
 
 /* ---------- Latihan ---------- */
@@ -338,7 +308,7 @@ function getWorker() {
   return worker;
 }
 async function openMicrophone(r) {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t("Buka http://localhost:8020 di Chrome atau Edge.", "Open http://localhost:8020 in Chrome or Edge."));
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t("Gunakan HTTPS atau localhost di Chrome atau Edge.", "Use HTTPS or localhost in Chrome or Edge."));
   const audio = { echoCancellation: false, noiseSuppression: true, autoGainControl: true };
   r.stream = await navigator.mediaDevices.getUserMedia({ audio });
   if (run !== r) return;
@@ -380,7 +350,7 @@ async function prepareInput(r) {
     else await openMicrophone(r);
     if (run !== r) return release(r);
     prepare(t("Menyiapkan pengenal suara", "Preparing speech recognition"), t("Latihan pertama butuh waktu karena modelnya diunduh dulu.", "The first session may take a few minutes while the model downloads."));
-    getWorker().postMessage({ type: "load", size: $("size").value, where: $("where").value, language: r.language });
+    getWorker().postMessage({ type: "load", where: $("where").value, language: "auto" });
   } catch (error) {
     const message = {
       EncodingError: t("Berkas tidak bisa dibaca. Coba rekaman WAV atau MP3.", "Could not read this file. Try a WAV or MP3 recording."),
@@ -396,8 +366,12 @@ function start() {
   $("audio").pause();
   const current = run = {
     phase: "preparing", title: setup.title.trim() || t("Latihan tanpa judul", "Untitled practice"), target: Number(setup.target),
-    language: setup.language, band: paceBand(), created: new Date().toISOString(),
-    points: setup.points.map((p) => ({ name: p.name.trim() || p.words.split(",")[0].trim(), words: p.words, keys: keysOf(p), at: null, heard: "", override: null })),
+    language: setup.language, detectedLanguage: null, band: paceBand($("wpm").value), created: new Date().toISOString(),
+    points: setup.points.map((p) => ({
+      name: p.name.trim() || p.words.split(",")[0].trim(), words: p.words, keys: keysOf(p),
+      latched: {}, latchedAt: null, status: "missed", hitCount: 0, committedCount: 0,
+      required: 1, total: 0, matched: [], missed: [], at: null, heard: "", override: null,
+    })),
     chunks: [], samples: 0, segments: [], boundaries: [], draft: [], to: 0, paused: false,
     file: $("source").value === "file" ? $("clip").files[0] : null,
     condition: $("source").value === "file" ? $("condition").value : "mic",
@@ -460,21 +434,16 @@ function replay(r) {
   }, Math.max(0, due - nowMs(r)));
 }
 
-function modelName(size, language) {
-  if (size === "zipformer") return "Zipformer " + language.toUpperCase();
-  return size === "small" ? "Whisper Small" : "Whisper Base";
-}
-
 function beginRecording(r, data) {
   r.engine = data;
   r.phase = "recording";
-  worker.postMessage({ type: "start", language: r.language });
+  worker.postMessage({ type: "start", language: "auto" });
   r.started = nowMs(r);
   if (r.file) replay(r);
   else r.node.port.postMessage("start");
   $("prep").hidden = true;
   $("recording").hidden = false;
-  $("liveModel").textContent = modelName(data.size, r.language) + " · " + data.label;
+  $("liveModel").textContent = "Whisper Base · " + data.label;
   $("latencyLabel").textContent = t("Latensi teks", "Text latency");
   $("latency").textContent = "–";
   $("liveBand").textContent = `· ${r.band.min}–${r.band.max} WPM`;
@@ -488,6 +457,7 @@ function beginRecording(r, data) {
 
 function updateTranscript(r, data) {
   r.to = Math.max(r.to, data.voiceEnd);
+  if (data.language) r.detectedLanguage = data.language;
   if (data.words.length) r.voiceStart ??= data.voiceStart;
   const final = data.type === "commit";
   if (final) r.boundaries.push([data.start, data.to, data.voiceStart, data.voiceEnd]);
@@ -501,10 +471,14 @@ function updateTranscript(r, data) {
 }
 
 function recognitionError(detail) {
+  if (detail === "server-busy") {
+    return t("Server sedang sibuk. Coba lagi sebentar atau pilih Browser, CPU.",
+      "Server busy. Try again shortly or choose Browser, CPU.");
+  }
   console.error(detail);
-  if (detail === "zipformer-unavailable" || detail === "python-unavailable") {
-    return t("Model Python tidak tersedia. Jalankan mulai.bat atau pilih Whisper Base di browser.",
-      "Python model unavailable. Run mulai.bat or select Whisper Base in the browser.");
+  if (detail === "python-unavailable") {
+    return t("Whisper Base Python tidak tersedia. Jalankan dev.py / mulai.bat atau pilih mode Browser.",
+      "Python Whisper Base is unavailable. Run dev.py / mulai.bat or select a Browser mode.");
   }
   return t("Pengenal suara berhenti. Periksa koneksi dan coba lagi.",
     "Speech recognition stopped. Check your connection and try again.");
@@ -521,7 +495,7 @@ function receive(r, data) {
     if (r.phase === "preparing") prepare(t("Mengunduh model suara", "Downloading speech model"), progress, data.loaded / data.total);
   } else if (data.type === "loading") {
     $("prep").classList.add("busy");
-    prepare(t("Memuat ", "Loading ") + modelName(data.size, r.language),
+    prepare(t("Memuat Whisper Base", "Loading Whisper Base"),
       t("Unduhan pertama bisa memakan waktu beberapa menit.", "The first download may take a few minutes."), 1);
   } else if (data.type === "warming") {
     prepare(t("Memanaskan model", "Warming up the model"), t("Sebentar lagi siap.", "Almost ready."), 1);
@@ -562,16 +536,26 @@ function meter(value) {
   const radius = Math.min(center, 90);
   return Math.max(0, Math.min(100, 50 + (value - center) * 50 / radius));
 }
-const spoken = (r) => r.segments.flatMap((s) => s.words).concat(r.draft);
+function liveCard(p) {
+  const count = p.total > 1 ? `${p.hitCount}/${p.total}` : "";
+  if (p.status === "covered") {
+    const meta = [count, clock(p.at)].filter(Boolean).join(" · ");
+    return `<li class="found">${ICON.yes}<span>${esc(p.name)}</span><small>${meta}</small></li>`;
+  }
+  if (p.status === "tentative" || p.status === "partial") {
+    const meta = count ? (p.status === "tentative" ? count + "…" : count) : "…";
+    return `<li class="partial">${ICON.part}<span>${esc(p.name)}</span><small>${meta}</small></li>`;
+  }
+  return `<li>${ICON.no}<span>${esc(p.name)}</span>${count ? `<small>${count}</small>` : ""}</li>`;
+}
 
 function renderWords() {
-  const words = run.words = spoken(run);
-  checkPoints(words);
-  const done = run.points.filter((p) => p.at != null).length;
-  $("liveCount").textContent = t(`${done} dari ${run.points.length} poin sudah disebut`, `${done} of ${run.points.length} points covered`);
-  $("liveCards").innerHTML = run.points.map((p) => p.at != null
-    ? `<li class="found">${ICON.yes}<span>${esc(p.name)}</span><small>${clock(p.at)}</small></li>`
-    : `<li>${ICON.no}<span>${esc(p.name)}</span></li>`).join("");
+  const committed = run.segments.flatMap((s) => s.words);
+  const words = run.words = committed.concat(run.draft);
+  for (const p of run.points) evaluatePoint(p, committed, run.draft);
+  const done = run.points.filter((p) => p.status === "covered").length;
+  $("liveCount").textContent = t(`${done} dari ${run.points.length} poin tercakup`, `${done} of ${run.points.length} points covered`);
+  $("liveCards").innerHTML = run.points.map(liveCard).join("");
   $("caption").innerHTML = words.length ? markup(words.slice(-24)) : `<span class="quiet">${t("Teks akan muncul di sini saat ada ucapan.", "Your words will appear here as you speak.")}</span>`;
 }
 function paceMessage(r, pace, provisional) {
@@ -636,11 +620,11 @@ function finish(r) {
   r.phase = "done";
   worker?.postMessage({ type: "cancel" });
   release(r);
-  const words = r.words = spoken(r);
   if (r.draft.length) r.segments.push({ start: r.draft[0].t, end: r.draft.at(-1).t, words: r.draft });
   r.draft = [];
+  const words = r.words = r.segments.flatMap((s) => s.words);
   r.duration = r.samples / RATE;
-  checkPoints(words);
+  for (const p of r.points) evaluatePoint(p, words, []);
   computePace(r, words);
   renderReview(r);
 }
@@ -676,8 +660,6 @@ function renderReview(r) {
   renderResult();
   renderPace();
   renderTechnical();
-  $("feedback").reset();
-  $("feedback").closest("details").open = false;
   $("scoreForm").reset();
   $("evaluation").open = Boolean(r.file);
   resetScore();
@@ -695,12 +677,29 @@ function wav(chunks, samples) {
   for (const chunk of chunks) for (const v of chunk) { view.setInt16(at, Math.max(-1, Math.min(1, v)) * 32767, true); at += 2; }
   return new Blob([view], { type: "audio/wav" });
 }
-const delivered = (p) => p.override ?? (p.at != null);
+const delivered = (p) => p.override ?? (p.status === "covered");
+
+function pointCard(p, i) {
+  const ok = delivered(p), covered = p.status === "covered", partial = p.status === "partial";
+  const state = p.override != null
+    ? (ok ? t("Kamu tandai tercakup", "Marked as covered") : t("Kamu tandai belum tercakup", "Marked as missed"))
+    : covered ? `${t("Tercakup di ", "Covered at ")}${clock(p.at)}${p.total > 1 ? ` (${p.hitCount}/${p.total})` : ""}`
+    : partial ? `${t("Baru sebagian", "Partially covered")} (${p.hitCount}/${p.total})`
+    : t("Belum disebut", "Not covered");
+  const action = p.override != null ? t("Batalkan", "Undo") : covered ? t("Salah deteksi", "Mark as missed") : t("Sudah kusebut, tapi tidak tercakup", "Mark as covered");
+  const details = [esc(p.words)];
+  if (p.total > 1 && p.hitCount > 0 && p.missed.length) details.push(`${t("Belum", "Missing")}: ${esc(p.missed.join(", "))}`);
+  if (p.heard) details.push(`${t("Terdengar", "Heard")} “${esc(p.heard)}”`);
+  return `<li class="card ${ok ? "found" : partial ? "partial" : "missed"}"><div class="card-head">${esc(p.name)}</div>
+    <p class="state">${ok ? ICON.yes : partial ? ICON.part : ICON.miss}${state}</p>
+    <p class="words">${details.join("<br>")}</p>
+    <button type="button" class="text-button" data-fix="${i}">${action}</button></li>`;
+}
 
 function renderResult() {
   const missed = run.points.filter((p) => !delivered(p));
   const parts = [];
-  if (missed.length) parts.push(missed.length === 1 ? t(`poin “${missed[0].name}” belum kamu sebut`, `you missed “${missed[0].name}”`) : t(`${missed.length} poin belum kamu sebut`, `you missed ${missed.length} points`));
+  if (missed.length) parts.push(missed.length === 1 ? t(`poin “${missed[0].name}” belum tercakup`, `you missed “${missed[0].name}”`) : t(`${missed.length} poin belum tercakup`, `you missed ${missed.length} points`));
   if (run.fast.length) parts.push(t("ada bagian yang terlalu cepat", "some sections were too fast"));
   const sentence = parts.join(t(", dan ", ", and ")) || t("semua poin sudah kamu sampaikan", "you covered every point");
   $("resultTitle").textContent = !run.words.length ? t("Belum ada ucapan yang terdengar", "No speech detected") : sentence[0].toUpperCase() + sentence.slice(1);
@@ -710,22 +709,12 @@ function renderResult() {
     [t("Tempo rata-rata", "Average pace"), run.average ?? "–", t("kata/menit", "words/min")],
     [t("Poin tersampaikan", "Points covered"), run.points.length - missed.length, t("dari ", "of ") + run.points.length],
   ].map(([k, v, n]) => `<div><dt>${k}</dt><dd>${v} <small>${n}</small></dd></div>`).join("");
-  $("resultCards").innerHTML = run.points.map((p, i) => {
-    const ok = delivered(p), detected = p.at != null;
-    const state = p.override != null
-      ? (ok ? t("Kamu tandai sudah disebut", "Marked as covered") : t("Kamu tandai salah deteksi", "Marked as a false match"))
-      : (detected ? t("Disebut di ", "Covered at ") + clock(p.at) : t("Belum disebut", "Not covered"));
-    const action = p.override != null ? t("Batalkan", "Undo") : detected ? t("Salah deteksi", "Mark as missed") : t("Sudah kusebut, tapi tidak terdeteksi", "Mark as covered");
-    return `<li class="card ${ok ? "found" : "missed"}"><div class="card-head">${esc(p.name)}</div>
-      <p class="state">${ok ? ICON.yes : ICON.miss}${state}</p>
-      <p class="words">${esc(p.words)}${p.heard ? `<br>${t("Terdengar", "Heard")} “${esc(p.heard)}”` : ""}</p>
-      <button type="button" class="text-button" data-fix="${i}">${action}</button></li>`;
-  }).join("");
+  $("resultCards").innerHTML = run.points.map(pointCard).join("");
 }
 $("resultCards").addEventListener("click", ({ target }) => {
   if (!target.dataset.fix) return;
   const p = run.points[target.dataset.fix];
-  p.override = p.override == null ? p.at == null : null;
+  p.override = p.override == null ? (p.status !== "covered") : null;
   renderResult();
   document.querySelector(`[data-fix="${target.dataset.fix}"]`).focus();
 });
@@ -760,20 +749,6 @@ $("audio").addEventListener("timeupdate", () => {
 });
 
 /* ---------- Evaluasi ---------- */
-for (const rating of $("feedback").querySelectorAll("select")) {
-  rating.add(new Option("–", ""));
-  for (let i = 1; i <= 5; i++) rating.add(new Option(i, i));
-}
-
-function feedback() {
-  const values = Object.fromEntries(new FormData($("feedback")));
-  if (!Object.values(values).some((v) => v.trim())) return null;
-  for (const rating of $("feedback").querySelectorAll("select")) {
-    values[rating.name] = rating.value ? Number(rating.value) : null;
-  }
-  return values;
-}
-
 function resetScore() {
   run.evaluation = null;
   $("scoreError").hidden = true;
@@ -804,7 +779,7 @@ $("scoreForm").addEventListener("submit", (event) => {
   try {
     const text = run.words.map((w) => w.text).join(" ");
     run.evaluation = evaluate($("reference").value, text, setup.language);
-    const keys = run.points.flatMap((p) => p.keys.map((key) => key.join(" ")));
+    const keys = run.points.flatMap((p) => p.keys.map((key) => key.phrase));
     Object.assign(run.evaluation, coaching(run.evaluation, keys, run.duration));
     renderScore(run.evaluation);
   } catch (error) {
@@ -816,9 +791,8 @@ $("scoreForm").addEventListener("submit", (event) => {
 function technical() {
   const draft = summary(run.draftDelays), final = summary(run.finalDelays);
   return {
-    engine: run.engine.size, model: modelName(run.engine.size, run.language),
-    draft_model: modelName(run.engine.draft, run.language),
-    cpu_threads: run.engine.threads ?? null, checkpoint: run.engine.checkpoint ?? null,
+    engine: "base", model: "Whisper Base", draft_model: "Whisper Base",
+    cpu_threads: run.engine.threads ?? null, checkpoint: null,
     audio_sha256: run.audioHash ?? null, vad_segments_s: run.boundaries,
     complete: !run.error && (!run.file || run.samples === run.clipLength),
     device: run.engine.label,
@@ -845,9 +819,12 @@ function conditionName(value) {
 
 function renderTechnical() {
   const d = technical(), delays = d.latency_ms;
+  const detected = run.detectedLanguage ? `Auto (${run.detectedLanguage.toUpperCase()})` : t("Otomatis", "Auto");
   $("technical").innerHTML = [
     [t("Sumber suara", "Audio source"), conditionName(d.condition)],
-    [t("Model sementara / final", "Draft / final model"), d.draft_model + " / " + d.model], [t("Dijalankan di", "Running on"), d.device],
+    [t("Model sementara / final", "Draft / final model"), d.draft_model + " / " + d.model],
+    [t("Bahasa ucapan", "Speech language"), detected],
+    [t("Dijalankan di", "Running on"), d.device],
     [t("Awal ucapan ke draf pertama (p50 / p95)", "Speech to first draft (p50 / p95)"), pair(delays.first_partial)],
     [t("Latensi draf (p50 / p95)", "Draft latency (p50 / p95)"), pair(delays.draft)],
     [t("Latensi final (p50 / p95)", "Final latency (p50 / p95)"), pair(delays.final)],
@@ -857,91 +834,28 @@ function renderTechnical() {
 }
 $("saveData").addEventListener("click", () => {
   const data = {
-    title: run.title, created: run.created, language: run.language, target_s: run.target, duration_s: run.duration,
-    ...technical(), evaluation: run.evaluation, feedback: feedback(), error: run.error || null,
+    title: run.title, created: run.created, language: run.language,
+    speech_language: "auto", detected_language: run.detectedLanguage ?? null,
+    target_s: run.target, duration_s: run.duration,
+    ...technical(), evaluation: run.evaluation, error: run.error || null,
     target_wpm: run.band.target, min_wpm: run.band.min, max_wpm: run.band.max,
     average_wpm: run.average, fast_parts_s: run.fast, pace_wpm: run.pace,
-    points: run.points.map((p) => ({ name: p.name, keywords: p.words, detected_at_s: p.at, heard_as: p.heard || null, user_correction: p.override })),
+    points: run.points.map((p) => ({
+      name: p.name, keywords: p.words, status: p.status,
+      matched_keywords: p.matched, missed_keywords: p.missed,
+      coverage_hits: p.hitCount, coverage_required: p.required, coverage_total: p.total,
+      detected_at_s: p.at, heard_as: p.heard || null, user_correction: p.override,
+    })),
     transcript: run.segments.map((s) => ({ start: s.start, end: s.end, text: s.words.map((w) => w.text).join(" ") })),
   };
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  link.download = [t("latihan", "practice"), run.engine.size, run.language, run.condition].join("-") + ".json";
+  link.download = [t("latihan", "practice"), "base", run.language, run.condition].join("-") + ".json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 $("again").addEventListener("click", start);
 $("edit").addEventListener("click", () => { $("audio").pause(); setupError(); show("setup"); });
-
-let comparison = null;
-
-function comparisonError(key) {
-  return {
-    files: t("Pilih tepat dua berkas JSON.", "Choose exactly two JSON files."),
-    incomplete: t("Gunakan dua uji rekaman lengkap dengan WER dari versi ini.", "Use two complete replay exports with WER from this version."),
-    models: t("Pilih hasil Whisper Base dan Zipformer.", "Choose one Whisper Base and one Zipformer run."),
-    audio: t("Rekamannya berbeda.", "The recordings differ."),
-    condition: t("Bahasa atau kondisi uji berbeda.", "The language or test conditions differ."),
-    device: t("Gunakan CPU Python dengan jumlah thread yang sama.", "Use Python CPU with the same thread count."),
-    vad: t("Batas ujaran berbeda.", "Speech boundaries differ."),
-    reference: t("Samakan acuan, poin, dan kata kunci.", "Use the same reference, points, and keywords."),
-  }[key];
-}
-
-function renderComparison() {
-  if (!comparison) return;
-  const { issue, runs } = comparison;
-  $("compareError").hidden = !issue;
-  $("comparison").replaceChildren();
-  if (issue) {
-    $("compareError").textContent = comparisonError(issue);
-    return;
-  }
-  const [a, b] = runs;
-  const rows = [
-    ["WER", (r) => percent(r.evaluation.wer_pct)],
-    ["CER", (r) => percent(r.evaluation.cer_pct)],
-    [t("Recall kata kunci", "Keyword recall"), (r) => percent(r.evaluation.keyword_recall_pct)],
-    [t("Galat absolut tempo", "Absolute pace error"), (r) => r.evaluation.absolute_wpm_error + " WPM"],
-    [t("Draf pertama", "First draft"), (r) => pair(r.latency_ms.first_partial)],
-    [t("Pembaruan draf", "Draft update"), (r) => pair(r.latency_ms.draft)],
-    [t("Teks final", "Final text"), (r) => pair(r.latency_ms.final)],
-    ["Real-time factor", (r) => r.real_time_factor],
-  ].map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value(a)}</td><td>${value(b)}</td></tr>`);
-  $("comparison").innerHTML = `<p>${conditionName(a.condition)} · ${a.language.toUpperCase()} · ${a.duration_s.toFixed(1)} s · CPU × ${a.cpu_threads}</p>
-    <table><thead><tr><th>${t("Metrik", "Metric")}</th><th>Whisper Base</th><th>Zipformer</th></tr></thead>
-    <tbody>${rows.join("")}</tbody></table>
-    <p class="lead">${t("Waktu ditampilkan sebagai p50 / p95. Jumlah segmen", "Times show p50 / p95. Total segments")} · ${a.vad_segments_s.length}</p>`;
-}
-
-async function compareRuns(inputs) {
-  const request = comparison = { issue: "files" };
-  if (inputs.length === 2) {
-    try {
-      const runs = await Promise.all(inputs);
-      if (runs[0]?.engine === "zipformer") runs.reverse();
-      Object.assign(request, { runs, issue: comparisonIssue(...runs) });
-    } catch (error) {
-      console.warn("Cannot read session files", error);
-      request.issue = "incomplete";
-    }
-  }
-  if (request === comparison) renderComparison();
-}
-
-$("runs").addEventListener("change", () => {
-  const files = [...$("runs").files];
-  compareRuns(files.length === 2 ? files.map(async (file) => JSON.parse(await file.text())) : []);
-});
-
-$("example").addEventListener("click", () => {
-  $("runs").value = "";
-  compareRuns(["base", "zipformer"].map(async (engine) => {
-    const response = await fetch(`bukti/id-original-${engine}.json`);
-    if (!response.ok) throw new Error("Missing example");
-    return response.json();
-  }));
-});
 
 function drawChart() {
   const box = $("chart");

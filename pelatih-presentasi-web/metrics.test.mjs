@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coaching, comparisonIssue, evaluate, latency, livePace, summary, withNoise } from "./metrics.js";
+import {
+  coaching, evaluate, evaluatePoint, findKeys, keysOf, latency, livePace, paceBand, requiredCoverage, sameWord, summary, withNoise,
+} from "./metrics.js";
 
 test("normalisasi dan penyelarasan kata", () => {
   assert.equal(evaluate("Halo,   DUNIA!", "halo dunia").wer_pct, 0);
@@ -68,26 +70,76 @@ test("unique keyword recall and pace error use the reference and the same durati
   assert.equal(coaching(score, [], 0).absolute_wpm_error, null);
 });
 
-test("only paired complete CPU replays can be compared", () => {
-  const score = evaluate("Hello", "hello");
-  const a = {
-    engine: "base", source: "file", complete: true, language: "en", condition: "original",
-    audio_sha256: "a".repeat(64), duration_s: 1, real_time_factor: 0.5, device: "CPU (Python)", cpu_threads: 2,
-    points: [{ name: "Hi", keywords: "hello" }], vad_segments_s: [[0, 1, 0.1, 0.8]],
-    evaluation: { ...score, ...coaching(score, ["hello"], 1) },
-    latency_ms: { first_partial: summary([]), draft: summary([]), final: summary([100]) },
-  };
-  const b = { ...a, engine: "zipformer", file: "renamed.wav" };
-  assert.equal(comparisonIssue(a, b), null);
-  for (const [key, value, reason] of [
-    ["engine", "small", "models"], ["engine", "base", "models"], ["condition", "noise", "condition"],
-    ["language", "id", "condition"], ["audio_sha256", "b".repeat(64), "audio"], ["duration_s", 2, "audio"],
-    ["device", "CPU (browser)", "device"], ["cpu_threads", 4, "device"], ["points", [], "reference"],
-    ["vad_segments_s", [], "vad"], ["evaluation", { ...b.evaluation, reference: "Bye" }, "reference"],
-    ["evaluation", null, "incomplete"], ["complete", false, "incomplete"], ["source", "microphone", "incomplete"],
-    ["error", "failed", "incomplete"], ["latency_ms", {}, "incomplete"], ["real_time_factor", "<img>", "incomplete"],
-  ]) assert.equal(comparisonIssue(a, { ...b, [key]: value }), reason, key);
-  assert.equal(comparisonIssue(a, null), "incomplete");
+test("paceBand centers a +/-20 WPM range around 80-220 and defaults blank to 130", () => {
+  assert.deepEqual(paceBand(), { target: 130, min: 110, max: 150 });
+  assert.deepEqual(paceBand(""), { target: 130, min: 110, max: 150 });
+  assert.deepEqual(paceBand(null), { target: 130, min: 110, max: 150 });
+  assert.deepEqual(paceBand("bad"), { target: 130, min: 110, max: 150 });
+  assert.deepEqual(paceBand(130), { target: 130, min: 110, max: 150 });
+  assert.deepEqual(paceBand(80), { target: 80, min: 60, max: 100 });
+  assert.deepEqual(paceBand(220), { target: 220, min: 200, max: 240 });
+  assert.deepEqual(paceBand(50), { target: 80, min: 60, max: 100 });
+  assert.deepEqual(paceBand(300), { target: 220, min: 200, max: 240 });
+});
+
+test("morphological matching handles Indonesian prefixes, nasal assimilation, English inflections, and false-positive guards", () => {
+  for (const [heard, key] of [
+    ["disubsidi", "subsidi"], ["menyubsidi", "subsidi"],
+    ["kerugian", "rugi"], ["merugi", "rugi"],
+    ["kenaikan", "naik"], ["menaikkan", "naik"],
+    ["pelatihan", "latih"], ["pengenalan", "kenal"],
+    ["menjelaskan", "jelas"], ["mengurangi", "kurang"], ["memakai", "pakai"],
+    ["subsidies", "subsidy"], ["losses", "loss"], ["streaming", "stream"],
+  ]) assert.equal(sameWord(heard, key), 2, `${heard} -> ${key}`);
+
+  assert.equal(sameWord("konfensional", "konvensional"), 1);
+  assert.equal(sameWord("modal", "model"), 1);
+  assert.equal(sameWord("data", "kata"), 0);
+  assert.equal(sameWord("sekarang", "karang"), 0);
+  assert.equal(sameWord("dia", "a"), 0);
+  assert.equal(sameWord("kena", "na"), 0);
+  assert.equal(sameWord("menu", "nu"), 0);
+});
+
+test("multi-keyword coverage thresholds and anti-flicker latching", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(requiredCoverage), [1, 2, 2, 2, 3]);
+
+  const twoKey = { name: "Dampak", words: "rugi, penyakit, Penyakit", keys: keysOf({ name: "Dampak", words: "rugi, penyakit, Penyakit" }) };
+  assert.equal(twoKey.keys.length, 2);
+  evaluatePoint(twoKey, [{ text: "kerugian", t: 4 }]);
+  assert.equal(twoKey.status, "partial");
+  assert.equal(twoKey.hitCount, 1);
+  assert.equal(twoKey.at, null);
+
+  evaluatePoint(twoKey, [{ text: "kerugian", t: 4 }], [{ text: "penyakit", t: 8 }]);
+  assert.equal(twoKey.status, "tentative");
+  assert.equal(twoKey.at, 8);
+
+  // Draft drops the second keyword before commit -> drops back to partial
+  evaluatePoint(twoKey, [{ text: "kerugian", t: 4 }], []);
+  assert.equal(twoKey.status, "partial");
+  assert.equal(twoKey.at, null);
+
+  const threeKey = { name: "Evaluasi", words: "akurasi, latensi, wer", keys: keysOf({ name: "Evaluasi", words: "akurasi, latensi, wer" }) };
+  evaluatePoint(threeKey, [{ text: "akurasi", t: 5 }, { text: "latensi", t: 11 }]);
+  assert.equal(threeKey.status, "covered");
+  assert.equal(threeKey.hitCount, 2);
+  assert.equal(threeKey.required, 2);
+  assert.equal(threeKey.total, 3);
+  assert.equal(threeKey.at, 11);
+
+  // Subsequent empty/changed drafts or truncated segments never un-cover or change latched timestamp
+  evaluatePoint(threeKey, [{ text: "akurasi", t: 5 }, { text: "wer", t: 20 }], []);
+  assert.equal(threeKey.status, "covered");
+  assert.equal(threeKey.at, 11);
+
+  const fuzzyPoint = { name: "Tim", words: "konvensional", keys: keysOf({ name: "Tim", words: "konvensional" }) };
+  const hits = findKeys([{ text: "konfensional", t: 3 }], fuzzyPoint.keys);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].exact, false);
+  evaluatePoint(fuzzyPoint, [{ text: "konfensional", t: 3 }]);
+  assert.equal(fuzzyPoint.status, "covered");
+  assert.equal(fuzzyPoint.heard, "konfensional");
 });
 
 test("live WPM waits for words, previews after two seconds, then uses a rolling ten seconds", () => {

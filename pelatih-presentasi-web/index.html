@@ -15,19 +15,23 @@
 <body data-screen="setup">
   <header class="top">
     <span class="brand" data-en="Presentation Coach">Pelatih Presentasi</span>
-    <ol class="steps" aria-label="Tahap latihan">
-      <li data-step="setup" data-en="Setup">Siapkan</li>
-      <li data-step="live" data-en="Practice">Latihan</li>
-      <li data-step="result" data-en="Results">Hasil</li>
-    </ol>
+    <div class="top-right">
+      <ol class="steps" aria-label="Tahap latihan">
+        <li data-step="setup" data-en="Setup">Siapkan</li>
+        <li data-step="live" data-en="Practice">Latihan</li>
+        <li data-step="result" data-en="Results">Hasil</li>
+      </ol>
+      <div class="lang-toggle" id="langToggle" role="group" aria-label="Bahasa tampilan">
+        <button type="button" data-lang="id" aria-pressed="true">ID</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
   </header>
-
-  <p class="notice" data-en="Your browser or the computer running the Python server processes your speech. No external transcription service is used.">Suaramu diproses di browser atau di komputer yang menjalankan server Python, tanpa layanan transkripsi eksternal.</p>
 
   <main>
     <section id="setup" aria-labelledby="setupTitle">
       <h1 id="setupTitle" tabindex="-1" data-en="What do you want to cover?">Apa saja yang harus kamu sampaikan?</h1>
-      <p class="lead" data-en="Write one point per card. Say any of its keywords to check it off.">Tulis satu poin per kartu. Kartu akan tercentang begitu salah satu kata kuncinya kamu ucapkan.</p>
+      <p class="lead" data-en="Write one point per card. Say the key terms to cover each point.">Tulis satu poin per kartu. Ucapkan kata kunci utamanya agar poin terhitung tercakup.</p>
 
       <form id="form" novalidate>
         <div class="basics settings">
@@ -45,20 +49,23 @@
               <option value="900" data-en="15 minutes">15 menit</option>
             </select>
           </label>
-          <label class="field" data-en="Presentation language">Bahasa presentasi
-            <select id="language">
-              <option value="id" data-en="Indonesian">Indonesia</option>
-              <option value="en" data-en="English">Inggris</option>
-            </select>
-          </label>
-          <label class="field" data-en="Target pace (WPM)">Target tempo (WPM)
-            <input id="wpm" type="number" inputmode="numeric" min="50" max="300" step="1" placeholder="110–160" aria-describedby="paceHint">
-          </label>
+        </div>
+
+        <div class="tempo-box">
+          <div class="tempo-head">
+            <label for="wpm" data-en="Target speaking pace">Target tempo bicara</label>
+            <span class="tempo-readout" id="paceHint"></span>
+          </div>
+          <input id="wpm" type="range" min="80" max="220" step="5" value="130" aria-describedby="paceHint">
+          <div class="tempo-scale" aria-hidden="true">
+            <span data-en="80 · Slow">80 · Santai</span>
+            <span data-en="130 · Standard">130 · Standar</span>
+            <span data-en="220 · Fast">220 · Cepat</span>
+          </div>
         </div>
 
         <div class="point-tools">
           <button class="text-button" type="button" id="suggest"></button>
-          <span class="label" id="paceHint"></span>
         </div>
         <p class="sr-only" id="cardStatus" role="status"></p>
         <div id="cards" class="cards"></div>
@@ -72,16 +79,9 @@
                 <option value="file" data-en="Test recording">Rekaman uji</option>
               </select>
             </label>
-            <label class="field">Model
-              <select id="size">
-                <option value="base">Whisper Base</option>
-                <option value="zipformer">Zipformer Streaming</option>
-                <option value="small" data-en="Whisper Small (experimental)">Whisper Small (eksperimental)</option>
-              </select>
-            </label>
             <label class="field" data-en="Run on">Jalankan di
               <select id="where">
-                <option value="auto" data-en="Automatic">Otomatis</option>
+                <option value="auto" data-en="Automatic (Python CPU first)">Otomatis (utamakan CPU Python)</option>
                 <option value="python">Python, CPU</option>
                 <option value="gpu">Browser, GPU</option>
                 <option value="cpu">Browser, CPU</option>
@@ -111,16 +111,6 @@
         <p id="formError" class="error" role="alert" hidden></p>
         <button id="begin" class="primary" type="submit" data-en="Start practice">Mulai latihan</button>
       </form>
-      <details class="comparison" id="compare">
-        <summary data-en="Compare two model runs">Bandingkan hasil dua model</summary>
-        <p class="lead" data-en="Run the same recording with Whisper Base and Zipformer on Python CPU. Calculate WER and download each result. Select both JSON files here.">Uji rekaman yang sama dengan Whisper Base dan Zipformer di CPU Python. Hitung WER dan unduh setiap hasil. Pilih kedua berkas JSON di sini.</p>
-        <label class="field" data-en="Two session files (.json)">Dua berkas latihan (.json)
-          <input type="file" id="runs" multiple accept=".json,application/json">
-        </label>
-        <button class="text-button" type="button" id="example" data-en="View the Indonesian pilot results">Lihat contoh hasil uji bahasa Indonesia</button>
-        <p class="error" id="compareError" role="alert" hidden></p>
-        <div id="comparison" aria-live="polite"></div>
-      </details>
     </section>
 
     <section id="live" aria-labelledby="liveTitle" hidden>
@@ -206,27 +196,6 @@
         <p class="error" id="scoreError" role="alert" hidden></p>
         <div id="scores" aria-live="polite"></div>
         <div class="errors" id="alignment"></div>
-      </details>
-
-      <details class="table">
-        <summary data-en="Participant feedback">Umpan balik peserta uji</summary>
-        <form id="feedback">
-          <p class="lead" data-en="Optional. Use a participant ID instead of a name. Rate from 1 (very poor) to 5 (excellent).">Opsional. Gunakan kode peserta tanpa nama. Nilai 1 berarti sangat buruk dan 5 sangat baik.</p>
-          <div class="ratings">
-            <label class="field" data-en="Participant ID">Kode peserta<input name="participant" maxlength="24" placeholder="U1"></label>
-            <label class="field" data-en="Ease of use">Kemudahan<select name="ease"></select></label>
-            <label class="field" data-en="Responsiveness">Kecepatan respons<select name="responsiveness"></select></label>
-            <label class="field" data-en="Text accuracy">Akurasi teks<select name="quality"></select></label>
-            <label class="field" data-en="Satisfaction">Kepuasan<select name="satisfaction"></select></label>
-          </div>
-          <label class="field" data-en="What helped, got in the way, or could be improved?">Apa yang membantu, mengganggu, atau perlu diperbaiki?
-            <textarea name="comments" rows="2" maxlength="2000"></textarea>
-          </label>
-          <label class="field" data-en="Observer notes on tasks and difficulties">Catatan pengamat tentang tugas dan kendala peserta
-            <textarea name="observations" rows="2" maxlength="2000"></textarea>
-          </label>
-          <p class="lead" data-en="Download the session data to save results and feedback before starting again.">Unduh data latihan untuk menyimpan hasil dan masukan sebelum memulai latihan baru.</p>
-        </form>
       </details>
 
       <div class="controls">
