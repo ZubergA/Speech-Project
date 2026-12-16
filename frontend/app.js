@@ -16,7 +16,7 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">"
 const clock = (s) => Math.floor(Math.round(s) / 60) + ":" + String(Math.round(s) % 60).padStart(2, "0");
 const sampleTitle = { id: "Banjir di Kota Besar", en: "Flooding in Big Cities" };
 const setup = {
-  title: sampleTitle.id, target: "60", wpm: 130, language: "id", where: "auto",
+  title: sampleTitle.id, target: "60", wpm: 130, language: "id", speechLanguage: "id", where: "auto",
   points: [],
 };
 const t = (id, en) => setup.language === "en" ? en : id;
@@ -78,6 +78,7 @@ try {
     const { size, models, ...settings } = saved;
     Object.assign(setup, settings);
     if (!["id", "en"].includes(setup.language)) setup.language = "id";
+    if (!["id", "en", "auto"].includes(saved.speechLanguage)) setup.speechLanguage = setup.language;
     setup.wpm = paceBand(setup.wpm).target;
     if (!["auto", "python", "gpu", "cpu"].includes(setup.where)) setup.where = "auto";
     if (setup.language === "en" && legacy) translateStarters("id");
@@ -136,7 +137,7 @@ $("langToggle").addEventListener("click", ({ target }) => {
   save();
 });
 
-const fields = { talkTitle: "title", target: "target", wpm: "wpm", where: "where" };
+const fields = { talkTitle: "title", target: "target", wpm: "wpm", where: "where", speechLanguage: "speechLanguage" };
 for (const [id, key] of Object.entries(fields)) {
   $(id).value = setup[key];
   $(id).addEventListener("input", () => {
@@ -350,7 +351,7 @@ async function prepareInput(r) {
     else await openMicrophone(r);
     if (run !== r) return release(r);
     prepare(t("Menyiapkan pengenal suara", "Preparing speech recognition"), t("Latihan pertama butuh waktu karena modelnya diunduh dulu.", "The first session may take a few minutes while the model downloads."));
-    getWorker().postMessage({ type: "load", where: $("where").value, language: "auto" });
+    getWorker().postMessage({ type: "load", where: $("where").value, language: r.speechLanguage });
   } catch (error) {
     const message = {
       EncodingError: t("Berkas tidak bisa dibaca. Coba rekaman WAV atau MP3.", "Could not read this file. Try a WAV or MP3 recording."),
@@ -366,7 +367,8 @@ function start() {
   $("audio").pause();
   const current = run = {
     phase: "preparing", title: setup.title.trim() || t("Latihan tanpa judul", "Untitled practice"), target: Number(setup.target),
-    language: setup.language, detectedLanguage: null, band: paceBand($("wpm").value), created: new Date().toISOString(),
+    language: setup.language, speechLanguage: setup.speechLanguage, detectedLanguage: null,
+    band: paceBand($("wpm").value), created: new Date().toISOString(),
     points: setup.points.map((p) => ({
       name: p.name.trim() || p.words.split(",")[0].trim(), words: p.words, keys: keysOf(p),
       latched: {}, latchedAt: null, status: "missed", hitCount: 0, committedCount: 0,
@@ -437,13 +439,13 @@ function replay(r) {
 function beginRecording(r, data) {
   r.engine = data;
   r.phase = "recording";
-  worker.postMessage({ type: "start", language: "auto" });
+  worker.postMessage({ type: "start", language: r.speechLanguage });
   r.started = nowMs(r);
   if (r.file) replay(r);
   else r.node.port.postMessage("start");
   $("prep").hidden = true;
   $("recording").hidden = false;
-  $("liveModel").textContent = "Whisper Base · " + data.label;
+  $("liveModel").textContent = `Whisper Base · ${r.speechLanguage.toUpperCase()} · ${data.label}`;
   $("latencyLabel").textContent = t("Latensi teks", "Text latency");
   $("latency").textContent = "–";
   $("liveBand").textContent = `· ${r.band.min}–${r.band.max} WPM`;
@@ -457,7 +459,7 @@ function beginRecording(r, data) {
 
 function updateTranscript(r, data) {
   r.to = Math.max(r.to, data.voiceEnd);
-  if (data.language) r.detectedLanguage = data.language;
+  if (r.speechLanguage === "auto" && data.language) r.detectedLanguage = data.language;
   if (data.words.length) r.voiceStart ??= data.voiceStart;
   const final = data.type === "commit";
   if (final) r.boundaries.push([data.start, data.to, data.voiceStart, data.voiceEnd]);
@@ -819,11 +821,12 @@ function conditionName(value) {
 
 function renderTechnical() {
   const d = technical(), delays = d.latency_ms;
-  const detected = run.detectedLanguage ? `Auto (${run.detectedLanguage.toUpperCase()})` : t("Otomatis", "Auto");
+  const speech = run.speechLanguage === "id" ? t("Indonesia", "Indonesian") :
+    run.speechLanguage === "en" ? t("Inggris", "English") : t("Otomatis", "Auto-detect");
   $("technical").innerHTML = [
     [t("Sumber suara", "Audio source"), conditionName(d.condition)],
     [t("Model sementara / final", "Draft / final model"), d.draft_model + " / " + d.model],
-    [t("Bahasa ucapan", "Speech language"), detected],
+    [t("Bahasa ucapan", "Speech language"), run.detectedLanguage ? `${speech} (${run.detectedLanguage.toUpperCase()})` : speech],
     [t("Dijalankan di", "Running on"), d.device],
     [t("Awal ucapan ke draf pertama (p50 / p95)", "Speech to first draft (p50 / p95)"), pair(delays.first_partial)],
     [t("Latensi draf (p50 / p95)", "Draft latency (p50 / p95)"), pair(delays.draft)],
@@ -835,7 +838,7 @@ function renderTechnical() {
 $("saveData").addEventListener("click", () => {
   const data = {
     title: run.title, created: run.created, language: run.language,
-    speech_language: "auto", detected_language: run.detectedLanguage ?? null,
+    speech_language: run.speechLanguage, detected_language: run.detectedLanguage,
     target_s: run.target, duration_s: run.duration,
     ...technical(), evaluation: run.evaluation, error: run.error || null,
     target_wpm: run.band.target, min_wpm: run.band.min, max_wpm: run.band.max,
@@ -850,7 +853,7 @@ $("saveData").addEventListener("click", () => {
   };
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  link.download = [t("latihan", "practice"), "base", run.language, run.condition].join("-") + ".json";
+  link.download = [t("latihan", "practice"), "base", run.speechLanguage, run.condition].join("-") + ".json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });

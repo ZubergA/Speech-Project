@@ -16,7 +16,7 @@ Jika perintah Python berbeda, gunakan `py -3.11 dev.py` di Windows atau `python3
 
 ## Fitur & alur
 
-- **Tampilan & bahasa ucapan:** tombol `ID | EN` di header hanya mengganti bahasa tampilan dan contoh kartu; bahasa ucapan dideteksi otomatis oleh Whisper Base.
+- **Bahasa ucapan** menentukan bahasa Whisper untuk seluruh sesi, termasuk teks sementara. Pilih Indonesia (bawaan) atau Inggris sesuai bahasa utama presentasi. Mode Otomatis menebak bahasa setiap kali memproses audio dan bisa keliru pada ucapan pendek. Tombol `ID | EN` di header hanya mengganti bahasa tampilan dan contoh kartu.
 - **Target tempo bicara:** slider rata-rata `80–220 WPM` (bawaan `130 WPM`) membentuk rentang latihan ±20 WPM (misalnya `110–150 WPM`).
 - **Cakupan poin anti-kedip:** pencocokan morfologis (imbuhan dan asimilasi nasal Indonesia/Inggris), ambang cakupan multi-kata-kunci, dan penguncian hasil segmen final.
 - **Mode eksekusi:** `Otomatis (utamakan CPU Python)` dan `Python, CPU` memakai `backend/engine.py`; `Browser, GPU` dan `Browser, CPU` menjalankan ONNX di perangkat pengguna.
