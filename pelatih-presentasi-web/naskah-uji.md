@@ -37,3 +37,11 @@ Hasil yang diharapkan: "Company AI rugi besar" merah, dua poin lain hijau.
 > Jadi, AI memang berguna, tapi kita perlu siap kalau suatu saat tidak semurah sekarang. Sekian dari saya, terima kasih.
 
 Isi naskah ini argumen untuk bahan tes. Tambahkan data dan sumber sebelum dipakai presentasi sungguhan.
+
+## Demo perbandingan model
+
+1. Pilih bahasa Indonesia dan target 130 WPM. Ketik judul **Apakah AI sekarang sedang jadi bubble?** lalu pilih **Buat poin dari judul**.
+2. Buka **Pengenal suara dan uji rekaman**, pilih **Zipformer Streaming** dan gunakan mikrofon. Bacakan naskah kedua. Amati draf pertama, perubahan latensi saat jeda dan kartu yang belum dicentang.
+3. Selesaikan latihan lalu putar ulang bagian yang meragukan. Periksa apakah kata kunci terlewat karena pengenalannya keliru atau memang tidak disebut. Simpan WAV sebelum beralih.
+4. Pilih **Ubah persiapan → Bandingkan hasil dua model → Lihat contoh hasil uji bahasa Indonesia**. Contoh berasal dari klip uji FLEURS. Bedakan hasil contoh ini dari ucapan saat demo.
+5. Jika waktunya cukup, [uji WAV dari langkah ketiga dengan kedua model](README.md#membandingkan-dua-model). Periksa teks acuan dari rekaman agar perubahan spontan saat bicara tidak dihitung sebagai kesalahan ASR.

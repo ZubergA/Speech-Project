@@ -1,6 +1,4 @@
-// Pengenal suara real-time yang jalan di browser (tanpa API speech recognition eksternal).
-// Audio 16 kHz -> Silero VAD (mana yang ucapan) -> Whisper (ucapan jadi teks) -> kata + perkiraan waktunya.
-// Whisper jalan di server lokal (faster-whisper) kalau terpasang, atau di browser ini kalau tidak.
+// PCM 16 kHz → Silero VAD → Whisper per segmen atau Zipformer streaming.
 
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 const MODELS = {
@@ -12,6 +10,7 @@ const FRAME = 512;                 // 32 ms, ukuran yang diminta Silero VAD
 const CONTEXT = 64;                // Silero v5 butuh 64 sampel sebelumnya
 const PREROLL = RATE * 0.3;
 const HANGOVER = RATE * 0.55;      // hening selama ini = kalimat dianggap selesai
+const POSTROLL = RATE * 0.2;
 const MAX_SEGMENT = RATE * 12;
 const MIN_VOICE = 6;               // frame ucapan minimum, supaya batuk/klik tidak ikut
 const DRAFT_STEP = RATE * 0.6;
@@ -28,33 +27,37 @@ async function ask(path, body) {
   return result;
 }
 
-// where: "auto" (server lokal, lalu browser) | "gpu" | "cpu" (keduanya di browser)
-async function load({ size: wanted, where }) {
-  if (engine && engine.wanted === wanted && engine.where === where) return;
-  const local = where === "auto" && await fetch("engine").then((r) => r.json()).then((r) => r.available, () => false);
-  // Di browser, Small terlalu lambat untuk kebanyakan laptop.
-  const size = wanted === "auto" ? (local ? "small" : "base") : wanted;
+async function load({ size, where, language }) {
+  const streaming = size === "zipformer";
+  const browser = !streaming && ["gpu", "cpu"].includes(where);
+  const server = browser ? {} : await fetch("engine").then((r) => r.json()).catch(() => ({}));
+  if (streaming && !server.zipformer) throw new Error("zipformer-unavailable");
+  if (!streaming && where === "python" && !server.available) throw new Error("python-unavailable");
+  const local = streaming || server.available;
+  if (!local && engine?.size === size && engine.where === where && engine.dispose) return;
+
   lib ??= await import(LIB);
   const { env, AutoModel } = lib;
   env.allowLocalModels = false;
   env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(6, Math.max(1, navigator.hardwareConcurrency >> 1)) : 1;
   vadModel ??= await AutoModel.from_pretrained("onnx-community/silero-vad", { config: { model_type: "custom" }, dtype: "fp32", device: "wasm" });
-
   await engine?.dispose?.();
   engine = null;
-  if (local) {
-    post("loading");
-    const info = await ask("engine/load?size=" + size);
-    engine = {
-      draft: info.draft,
-      label: info.device === "cuda" ? "GPU NVIDIA (Python)" : "CPU (Python)",
-      run: async (audio, language, final) =>
-        (await ask(`engine/transcribe?language=${language}&final=${final ? 1 : 0}`, audio)).text,
-    };
-  } else {
-    engine = await loadInBrowser(size, where);
-  }
-  Object.assign(engine, { size, wanted, where });
+  engine = local ? await loadLocal(size, where, language) : await loadInBrowser(size, where);
+  Object.assign(engine, { size, where, streaming });
+}
+
+async function loadLocal(size, where, language) {
+  post("loading", { size });
+  const device = where === "python" ? "cpu" : "auto";
+  const info = await ask(`engine/load?size=${size}&language=${language}&device=${device}`);
+  const label = info.device === "cuda" ? "GPU NVIDIA (Python)" : "CPU (Python)";
+  const path = `engine/transcribe?size=${size}&device=${info.device}`;
+  return {
+    ...info, label,
+    run: async (audio, lang, final) =>
+      (await ask(`${path}&language=${lang}&final=${final ? 1 : 0}`, audio)).text,
+  };
 }
 
 async function loadInBrowser(size, where) {
@@ -83,7 +86,7 @@ async function loadInBrowser(size, where) {
       await model(new Float32Array(RATE), { language: "en", task: "transcribe", max_new_tokens: 4 });
       return {
         label: choice.device === "webgpu" ? `GPU ${adapter.info?.vendor || ""} (browser)` : "CPU (browser)",
-        dispose: () => model.dispose().catch(() => {}),
+        dispose: () => model.dispose().catch((error) => console.warn("Model disposal failed", error)),
         run: async (audio, language) => (await model(audio, {
           language, task: "transcribe", return_timestamps: false,
           max_new_tokens: Math.ceil(audio.length / RATE * 10) + 12,
@@ -121,7 +124,9 @@ const voicedFrames = (seg) => seg.probs.filter((f) => f.p > 0.5).length;
 function closeSegment(s, end) {
   const seg = s.seg;
   s.seg = null;
-  if (voicedFrames(seg) >= MIN_VOICE) s.ready.push({ ...seg, end });
+  // Pertahankan objek yang sama bila draf Zipformer masih memperbarui posisi sampel.
+  seg.end = end;
+  if (voicedFrames(seg) >= MIN_VOICE) s.ready.push(seg);
   else post("clear");
 }
 
@@ -135,27 +140,38 @@ function advance(s, p, at) {
   seg.probs.push({ at, p });
   if (p > 0.35) seg.lastVoice = next;
   if (next - seg.lastVoice >= HANGOVER) {
-    s.committed = Math.min(next, seg.lastVoice + RATE * 0.2);
+    s.committed = seg.lastVoice + POSTROLL;
     closeSegment(s, s.committed);
   } else if (next - seg.start >= MAX_SEGMENT) {
-    // Bicara terus tanpa jeda: potong di titik paling sepi dalam 2,5 detik terakhir.
-    const tail = seg.probs.filter((f) => f.at > next - RATE * 2.5);
-    const cut = tail.reduce((a, b) => (b.p < a.p ? b : a)).at + FRAME / 2;
-    const rest = seg.probs.filter((f) => f.at >= cut);
-    seg.probs = seg.probs.filter((f) => f.at < cut);
-    s.committed = cut;
-    closeSegment(s, cut);
-    s.seg = { ...newSegment(cut), probs: rest, lastVoice: next };
+    // Kedua model memotong maju, tanpa mengirim ulang bingkai yang sudah diproses.
+    s.committed = next;
+    closeSegment(s, next);
   }
 }
 
-/* ---------- Whisper ---------- */
+async function streamText(s, seg, end, final) {
+  const from = seg.drafted;
+  const query = new URLSearchParams({
+    session: s.session, language: s.language, offset: from - seg.start, final: final ? 1 : 0,
+  });
+  const audio = s.audio.slice(from - s.base, end - s.base);
+  const result = await ask("engine/stream?" + query, audio);
+  return result.text;
+}
+
+function cancelStream(s) {
+  if (!s?.session) return;
+  ask("engine/cancel?session=" + s.session).catch((error) => console.warn("Stream cleanup failed", error));
+}
+
 async function recognize(s, seg, end, final) {
-  const text = await engine.run(s.audio.slice(seg.start - s.base, end - s.base), s.language, final);
-  if (INVENTED.test(text.trim())) return [];
+  const text = engine.streaming ? await streamText(s, seg, end, final)
+    : await engine.run(s.audio.slice(seg.start - s.base, end - s.base), s.language, final);
+  if (!engine.streaming && INVENTED.test(text.trim())) return [];
   const words = text.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   // Whisper kadang macet mengulang satu kata; sisakan dua.
-  return timed(words.filter((w, i) => !(i > 1 && w === words[i - 1] && w === words[i - 2])), seg, end);
+  const clean = engine.streaming ? words : words.filter((w, i) => !(i > 1 && w === words[i - 1] && w === words[i - 2]));
+  return timed(clean, seg, end);
 }
 // Kata disebar di bagian yang benar-benar ada ucapannya, sebanding dengan panjang kata.
 function timed(words, seg, end) {
@@ -169,43 +185,92 @@ function timed(words, seg, end) {
   });
 }
 
+async function transcribeSegment(s, seg, end, final) {
+  const started = performance.now();
+  const words = await recognize(s, seg, end, final);
+  if (live !== s) return cancelStream(s);
+  const ms = performance.now() - started;
+  post("work", { ms });
+  if (!final) {
+    s.draftCost = ms / 1000 * RATE;
+    seg.drafted = end;
+    const draft = words.map((w) => w.text).join(" ");
+    if (!draft || draft === seg.text) return;
+    seg.text = draft;
+  }
+  const voiced = seg.probs.filter((frame) => frame.p > 0.35 && frame.at < end);
+  post(final ? "commit" : "partial", {
+    words, ms, start: seg.start / RATE, to: end / RATE,
+    voiceStart: voiced[0].at / RATE,
+    voiceEnd: Math.min(end, voiced.at(-1).at + FRAME) / RATE,
+  });
+}
+
+function needsDraft(s) {
+  const seg = s.seg;
+  if (!seg) return false;
+  if (engine.streaming) {
+    const end = Math.min(s.vadAt, seg.lastVoice + POSTROLL);
+    return voicedFrames(seg) >= MIN_VOICE && end - seg.drafted >= RATE * 0.08;
+  }
+  if (voicedFrames(seg) < 10) return false;
+  // Jangan ulangi inferensi untuk jeda saat menunggu akhir ujaran.
+  if (s.vadAt - seg.lastVoice >= 0.16 * RATE) return false;
+  // Menjelang batas paksa, jangan menunda final dengan draf yang belum sempat selesai.
+  if (s.vadAt - seg.start + s.draftCost >= MAX_SEGMENT) return false;
+  return seg.lastVoice - seg.drafted >= Math.max(DRAFT_STEP, s.draftCost);
+}
+
+async function detectSpeech(s) {
+  while (s.vadAt + FRAME <= s.end && live === s) {
+    const i = s.vadAt - s.base;
+    const p = await voiceProbability(s, s.audio.slice(i, i + FRAME));
+    if (live !== s) return;
+    advance(s, p, s.vadAt);
+    s.vadAt += FRAME;
+  }
+}
+
+// VAD tetap berjalan selama permintaan ASR. Hanya satu draf diproses pada satu waktu.
 async function pump(s) {
+  if (s.detecting) return;
+  s.detecting = true;
+  try {
+    await detectSpeech(s);
+    if (live !== s) return;
+    if (s.stopping && s.seg) closeSegment(s, s.end);
+    const speaking = Boolean(s.seg);
+    if (s.speaking !== speaking) {
+      s.speaking = speaking;
+      post("speech", { speaking });
+    }
+  } finally {
+    s.detecting = false;
+  }
   if (s.busy) return;
   s.busy = true;
   try {
-    while (live === s) {
-      while (s.vadAt + FRAME <= s.end && live === s) {
-        const i = s.vadAt - s.base;
-        const p = await voiceProbability(s, s.audio.slice(i, i + FRAME));
-        advance(s, p, s.vadAt);
-        s.vadAt += FRAME;
-      }
-      if (live !== s) return;
-      if (s.stopping && s.seg && !s.ready.length) closeSegment(s, s.vadAt);
-      const started = performance.now();
-      if (s.ready.length) {
-        const seg = s.ready.shift();
-        const words = await recognize(s, seg, seg.end, true);
-        if (live === s) post("commit", { words, start: seg.start / RATE, to: seg.end / RATE, ms: performance.now() - started });
-      } else if (s.seg && voicedFrames(s.seg) >= 10 && s.vadAt - s.seg.drafted >= Math.max(DRAFT_STEP, s.draftCost)) {
-        const seg = s.seg, to = s.vadAt;
-        const words = await recognize(s, seg, to, false);
-        s.draftCost = (performance.now() - started) / 1000 * RATE;
-        seg.drafted = to;
-        if (live === s) post("partial", { words, to: to / RATE, ms: performance.now() - started });
-      } else if (s.stopping) {
-        live = null;
-        post("done");
-        return;
-      } else return;
-    }
-  } catch (error) {
-    if (live === s) {
-      live = null;
-      post("error", { detail: String(error?.message || error) });
-    }
+    await decode(s);
   } finally {
     s.busy = false;
+  }
+}
+
+async function decode(s) {
+  while (live === s && !s.detecting) {
+    if (s.ready.length) {
+      const seg = s.ready.shift();
+      await transcribeSegment(s, seg, seg.end, true);
+    } else if (needsDraft(s)) {
+      const end = Math.min(s.vadAt, s.seg.lastVoice + POSTROLL);
+      await transcribeSegment(s, s.seg, end, false);
+    } else {
+      if (s.stopping) {
+        live = null;
+        post("done");
+      }
+      return;
+    }
   }
 }
 
@@ -225,14 +290,17 @@ function append(s, chunk) {
 }
 
 self.onmessage = async ({ data }) => {
+  const session = live;
   try {
     if (data.type === "load") {
       await load(data);
-      post("ready", { label: engine.label, size: engine.size, draft: engine.draft || engine.size });
+      const { label, size, draft = size, threads, checkpoint } = engine;
+      post("ready", { label, size, draft, threads, checkpoint });
     } else if (data.type === "start") {
       live = {
+        session: engine.streaming ? crypto.randomUUID() : null,
         language: data.language, audio: new Float32Array(RATE * 60), base: 0, end: 0, vadAt: 0, committed: 0,
-        seg: null, ready: [], draftCost: 0, stopping: false, busy: false,
+        seg: null, ready: [], draftCost: 0, stopping: false, busy: false, detecting: false, speaking: false,
         context: new Float32Array(CONTEXT), vadState: new lib.Tensor("float32", new Float32Array(256), [2, 1, 128]),
       };
     } else if (data.type === "audio" && live) {
@@ -242,9 +310,13 @@ self.onmessage = async ({ data }) => {
       live.stopping = true;
       await pump(live);
     } else if (data.type === "cancel") {
+      cancelStream(live);
       live = null;
     }
   } catch (error) {
+    if (live !== session) return;
+    cancelStream(session);
+    live = null;
     post("error", { detail: String(error?.message || error) });
   }
 };

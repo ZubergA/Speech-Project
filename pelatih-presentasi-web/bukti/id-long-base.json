@@ -1,0 +1,1195 @@
+{
+  "title": "Uji pengenalan ucapan",
+  "created": "2026-12-16T04:33:17.651Z",
+  "language": "id",
+  "target_s": 60,
+  "duration_s": 69.5,
+  "engine": "base",
+  "model": "Whisper Base",
+  "draft_model": "Whisper Base",
+  "cpu_threads": 2,
+  "checkpoint": null,
+  "audio_sha256": "7bd1844b298f32f79176ba02a4f2866608138e921f06b93d701972ee4ae1cccf",
+  "vad_segments_s": [
+    [
+      0,
+      12,
+      0.224,
+      12
+    ],
+    [
+      12,
+      24,
+      12,
+      24
+    ],
+    [
+      24,
+      36,
+      24,
+      36
+    ],
+    [
+      36,
+      48,
+      36,
+      48
+    ],
+    [
+      48,
+      60,
+      48,
+      60
+    ],
+    [
+      60,
+      69.5,
+      60,
+      69.408
+    ]
+  ],
+  "complete": true,
+  "device": "CPU (Python)",
+  "source": "file",
+  "condition": "long",
+  "file": "long.wav",
+  "noise": null,
+  "draft_delay_ms": 1309,
+  "final_delay_ms": 2066,
+  "latency_ms": {
+    "first_partial": {
+      "count": 6,
+      "mean": 3069,
+      "p50": 3190,
+      "p95": 3755
+    },
+    "draft": {
+      "count": 31,
+      "mean": 1309,
+      "p50": 1274,
+      "p95": 1485
+    },
+    "final": {
+      "count": 6,
+      "mean": 2066,
+      "p50": 1944,
+      "p95": 2544
+    }
+  },
+  "samples_ms": {
+    "first_partial": [
+      1589,
+      3024,
+      3723,
+      2958,
+      3765,
+      3356
+    ],
+    "draft": [
+      1141,
+      1154,
+      1438,
+      1439,
+      1362,
+      1430,
+      1232,
+      1223,
+      1215,
+      1239,
+      1478,
+      1491,
+      1227,
+      1197,
+      1332,
+      1272,
+      1390,
+      1262,
+      1195,
+      1418,
+      1210,
+      1274,
+      1590,
+      1269,
+      1261,
+      1317,
+      1309,
+      1372,
+      1226,
+      1292,
+      1333
+    ],
+    "final": [
+      1869,
+      2546,
+      1800,
+      2539,
+      2018,
+      1624
+    ]
+  },
+  "real_time_factor": 0.741,
+  "evaluation": {
+    "reference": "Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan. Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan. Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan. Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan. Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan. ",
+    "transcript": "Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus... yang gunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer. tidak pernah harus menggunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. nulis pesan di layar komputer tidak pernah harus menggunakan rautan. Tim Tim Virtual memingiki standard keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konvensional. tapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan.",
+    "ref_words": 140,
+    "hyp_words": 138,
+    "wer_pct": 8.57,
+    "cer_pct": 3.44,
+    "substitutions": 8,
+    "deletions": 3,
+    "insertions": 1,
+    "hits": 129,
+    "alignment": [
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "ok",
+        "ref": "memiliki",
+        "hyp": "memiliki"
+      },
+      {
+        "op": "ok",
+        "ref": "standar",
+        "hyp": "standar"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "sub",
+        "ref": "konvensional",
+        "hyp": "konfensional"
+      },
+      {
+        "op": "ok",
+        "ref": "tetapi",
+        "hyp": "tetapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "sekarang",
+        "hyp": "sekarang"
+      },
+      {
+        "op": "ok",
+        "ref": "menulis",
+        "hyp": "menulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ins",
+        "ref": "",
+        "hyp": "yang"
+      },
+      {
+        "op": "sub",
+        "ref": "menggunakan",
+        "hyp": "gunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "ok",
+        "ref": "memiliki",
+        "hyp": "memiliki"
+      },
+      {
+        "op": "ok",
+        "ref": "standar",
+        "hyp": "standar"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "sub",
+        "ref": "konvensional",
+        "hyp": "konfensional"
+      },
+      {
+        "op": "ok",
+        "ref": "tetapi",
+        "hyp": "tetapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "sekarang",
+        "hyp": "sekarang"
+      },
+      {
+        "op": "ok",
+        "ref": "menulis",
+        "hyp": "menulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ok",
+        "ref": "menggunakan",
+        "hyp": "menggunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "ok",
+        "ref": "memiliki",
+        "hyp": "memiliki"
+      },
+      {
+        "op": "ok",
+        "ref": "standar",
+        "hyp": "standar"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "konvensional",
+        "hyp": "konvensional"
+      },
+      {
+        "op": "ok",
+        "ref": "tetapi",
+        "hyp": "tetapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "del",
+        "ref": "orang",
+        "hyp": ""
+      },
+      {
+        "op": "del",
+        "ref": "orang",
+        "hyp": ""
+      },
+      {
+        "op": "del",
+        "ref": "sekarang",
+        "hyp": ""
+      },
+      {
+        "op": "sub",
+        "ref": "menulis",
+        "hyp": "nulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ok",
+        "ref": "menggunakan",
+        "hyp": "menggunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "sub",
+        "ref": "memiliki",
+        "hyp": "memingiki"
+      },
+      {
+        "op": "sub",
+        "ref": "standar",
+        "hyp": "standard"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "sub",
+        "ref": "konvensional",
+        "hyp": "konfensional"
+      },
+      {
+        "op": "ok",
+        "ref": "tetapi",
+        "hyp": "tetapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "sekarang",
+        "hyp": "sekarang"
+      },
+      {
+        "op": "ok",
+        "ref": "menulis",
+        "hyp": "menulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ok",
+        "ref": "menggunakan",
+        "hyp": "menggunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "ok",
+        "ref": "memiliki",
+        "hyp": "memiliki"
+      },
+      {
+        "op": "ok",
+        "ref": "standar",
+        "hyp": "standar"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "konvensional",
+        "hyp": "konvensional"
+      },
+      {
+        "op": "sub",
+        "ref": "tetapi",
+        "hyp": "tapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "sekarang",
+        "hyp": "sekarang"
+      },
+      {
+        "op": "ok",
+        "ref": "menulis",
+        "hyp": "menulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ok",
+        "ref": "menggunakan",
+        "hyp": "menggunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      }
+    ],
+    "expected_keywords": [
+      "virtual",
+      "konvensional",
+      "menulis",
+      "pesan",
+      "layar komputer",
+      "rautan"
+    ],
+    "missed_keywords": [],
+    "keyword_recall_pct": 100,
+    "reference_wpm": 120.9,
+    "transcript_wpm": 119.1,
+    "absolute_wpm_error": 1.7
+  },
+  "feedback": null,
+  "error": null,
+  "target_wpm": null,
+  "min_wpm": 110,
+  "max_wpm": 160,
+  "average_wpm": 116,
+  "fast_parts_s": [],
+  "pace_wpm": [
+    {
+      "t": 2,
+      "v": 121
+    },
+    {
+      "t": 3,
+      "v": 121
+    },
+    {
+      "t": 4,
+      "v": 121
+    },
+    {
+      "t": 5,
+      "v": 127
+    },
+    {
+      "t": 6,
+      "v": 126
+    },
+    {
+      "t": 7,
+      "v": 126
+    },
+    {
+      "t": 8,
+      "v": 126
+    },
+    {
+      "t": 9,
+      "v": 126
+    },
+    {
+      "t": 10,
+      "v": 126
+    },
+    {
+      "t": 11,
+      "v": 120
+    },
+    {
+      "t": 12,
+      "v": 132
+    },
+    {
+      "t": 13,
+      "v": 132
+    },
+    {
+      "t": 14,
+      "v": 126
+    },
+    {
+      "t": 15,
+      "v": 126
+    },
+    {
+      "t": 16,
+      "v": 120
+    },
+    {
+      "t": 17,
+      "v": 114
+    },
+    {
+      "t": 18,
+      "v": 120
+    },
+    {
+      "t": 19,
+      "v": 120
+    },
+    {
+      "t": 20,
+      "v": 120
+    },
+    {
+      "t": 21,
+      "v": 120
+    },
+    {
+      "t": 22,
+      "v": 108
+    },
+    {
+      "t": 23,
+      "v": 108
+    },
+    {
+      "t": 24,
+      "v": 114
+    },
+    {
+      "t": 25,
+      "v": 108
+    },
+    {
+      "t": 26,
+      "v": 108
+    },
+    {
+      "t": 27,
+      "v": 120
+    },
+    {
+      "t": 28,
+      "v": 108
+    },
+    {
+      "t": 29,
+      "v": 96
+    },
+    {
+      "t": 30,
+      "v": 102
+    },
+    {
+      "t": 31,
+      "v": 102
+    },
+    {
+      "t": 32,
+      "v": 114
+    },
+    {
+      "t": 33,
+      "v": 114
+    },
+    {
+      "t": 34,
+      "v": 114
+    },
+    {
+      "t": 35,
+      "v": 108
+    },
+    {
+      "t": 36,
+      "v": 120
+    },
+    {
+      "t": 37,
+      "v": 114
+    },
+    {
+      "t": 38,
+      "v": 114
+    },
+    {
+      "t": 39,
+      "v": 126
+    },
+    {
+      "t": 40,
+      "v": 132
+    },
+    {
+      "t": 41,
+      "v": 126
+    },
+    {
+      "t": 42,
+      "v": 120
+    },
+    {
+      "t": 43,
+      "v": 120
+    },
+    {
+      "t": 44,
+      "v": 114
+    },
+    {
+      "t": 45,
+      "v": 114
+    },
+    {
+      "t": 46,
+      "v": 114
+    },
+    {
+      "t": 47,
+      "v": 114
+    },
+    {
+      "t": 48,
+      "v": 120
+    },
+    {
+      "t": 49,
+      "v": 114
+    },
+    {
+      "t": 50,
+      "v": 108
+    },
+    {
+      "t": 51,
+      "v": 114
+    },
+    {
+      "t": 52,
+      "v": 108
+    },
+    {
+      "t": 53,
+      "v": 108
+    },
+    {
+      "t": 54,
+      "v": 120
+    },
+    {
+      "t": 55,
+      "v": 126
+    },
+    {
+      "t": 56,
+      "v": 120
+    },
+    {
+      "t": 57,
+      "v": 114
+    },
+    {
+      "t": 58,
+      "v": 108
+    },
+    {
+      "t": 59,
+      "v": 102
+    },
+    {
+      "t": 60,
+      "v": 102
+    },
+    {
+      "t": 61,
+      "v": 108
+    },
+    {
+      "t": 62,
+      "v": 108
+    },
+    {
+      "t": 63,
+      "v": 114
+    },
+    {
+      "t": 64,
+      "v": 102
+    },
+    {
+      "t": 65,
+      "v": 102
+    },
+    {
+      "t": 66,
+      "v": 100
+    },
+    {
+      "t": 67,
+      "v": 105
+    },
+    {
+      "t": 68,
+      "v": 112
+    }
+  ],
+  "points": [
+    {
+      "name": "Virtual",
+      "keywords": "virtual, konvensional",
+      "detected_at_s": 1.184,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Menulis",
+      "keywords": "menulis, pesan",
+      "detected_at_s": 8.832,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Layar komputer",
+      "keywords": "layar komputer, rautan",
+      "detected_at_s": 10.432,
+      "heard_as": null,
+      "user_correction": null
+    }
+  ],
+  "transcript": [
+    {
+      "start": 0,
+      "end": 12,
+      "text": "Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus..."
+    },
+    {
+      "start": 12,
+      "end": 24,
+      "text": "yang gunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer."
+    },
+    {
+      "start": 24,
+      "end": 36,
+      "text": "tidak pernah harus menggunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan."
+    },
+    {
+      "start": 36,
+      "end": 48,
+      "text": "nulis pesan di layar komputer tidak pernah harus menggunakan rautan. Tim Tim Virtual memingiki standard keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan."
+    },
+    {
+      "start": 48,
+      "end": 60,
+      "text": "Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan. Tim Tim virtual memiliki standar keunggulan yang sama dengan tim konvensional."
+    },
+    {
+      "start": 60,
+      "end": 69.5,
+      "text": "tapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan."
+    }
+  ]
+}

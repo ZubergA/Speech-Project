@@ -1,0 +1,318 @@
+{
+  "title": "JFK",
+  "created": "2026-12-16T04:30:06.809Z",
+  "language": "en",
+  "target_s": 60,
+  "duration_s": 11,
+  "engine": "zipformer",
+  "model": "Zipformer EN",
+  "draft_model": "Zipformer EN",
+  "cpu_threads": 2,
+  "checkpoint": "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "audio_sha256": "0c5f9ed38200122f6c016669c2ff313fb78e959598f02e6e1fd7e942f1a4f86c",
+  "vad_segments_s": [
+    [
+      0.02,
+      2.408,
+      0.32,
+      2.208
+    ],
+    [
+      3.06,
+      4.52,
+      3.36,
+      4.32
+    ],
+    [
+      5.108,
+      7.816,
+      5.408,
+      7.616
+    ],
+    [
+      7.892,
+      11,
+      8.192,
+      10.592
+    ]
+  ],
+  "complete": true,
+  "device": "CPU (Python)",
+  "source": "file",
+  "condition": "original",
+  "file": "jfk.wav",
+  "noise": null,
+  "draft_delay_ms": 60,
+  "final_delay_ms": 658,
+  "latency_ms": {
+    "first_partial": {
+      "count": 3,
+      "mean": 938,
+      "p50": 933,
+      "p95": 951
+    },
+    "draft": {
+      "count": 15,
+      "mean": 60,
+      "p50": 61,
+      "p95": 73
+    },
+    "final": {
+      "count": 4,
+      "mean": 658,
+      "p50": 700,
+      "p95": 708
+    }
+  },
+  "samples_ms": {
+    "first_partial": [
+      927,
+      933,
+      953
+    ],
+    "draft": [
+      63,
+      76,
+      49,
+      71,
+      69,
+      56,
+      66,
+      45,
+      61,
+      57,
+      70,
+      48,
+      63,
+      46,
+      55
+    ],
+    "final": [
+      708,
+      694,
+      705,
+      524
+    ]
+  },
+  "real_time_factor": 0.147,
+  "evaluation": {
+    "reference": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country",
+    "transcript": "And saw my fellow americans Ask not Like your country can do for you And what you can do for your country",
+    "ref_words": 22,
+    "hyp_words": 22,
+    "wer_pct": 13.64,
+    "cer_pct": 7.69,
+    "substitutions": 3,
+    "deletions": 0,
+    "insertions": 0,
+    "hits": 19,
+    "alignment": [
+      {
+        "op": "ok",
+        "ref": "and",
+        "hyp": "and"
+      },
+      {
+        "op": "sub",
+        "ref": "so",
+        "hyp": "saw"
+      },
+      {
+        "op": "ok",
+        "ref": "my",
+        "hyp": "my"
+      },
+      {
+        "op": "ok",
+        "ref": "fellow",
+        "hyp": "fellow"
+      },
+      {
+        "op": "ok",
+        "ref": "americans",
+        "hyp": "americans"
+      },
+      {
+        "op": "ok",
+        "ref": "ask",
+        "hyp": "ask"
+      },
+      {
+        "op": "ok",
+        "ref": "not",
+        "hyp": "not"
+      },
+      {
+        "op": "sub",
+        "ref": "what",
+        "hyp": "like"
+      },
+      {
+        "op": "ok",
+        "ref": "your",
+        "hyp": "your"
+      },
+      {
+        "op": "ok",
+        "ref": "country",
+        "hyp": "country"
+      },
+      {
+        "op": "ok",
+        "ref": "can",
+        "hyp": "can"
+      },
+      {
+        "op": "ok",
+        "ref": "do",
+        "hyp": "do"
+      },
+      {
+        "op": "ok",
+        "ref": "for",
+        "hyp": "for"
+      },
+      {
+        "op": "ok",
+        "ref": "you",
+        "hyp": "you"
+      },
+      {
+        "op": "sub",
+        "ref": "ask",
+        "hyp": "and"
+      },
+      {
+        "op": "ok",
+        "ref": "what",
+        "hyp": "what"
+      },
+      {
+        "op": "ok",
+        "ref": "you",
+        "hyp": "you"
+      },
+      {
+        "op": "ok",
+        "ref": "can",
+        "hyp": "can"
+      },
+      {
+        "op": "ok",
+        "ref": "do",
+        "hyp": "do"
+      },
+      {
+        "op": "ok",
+        "ref": "for",
+        "hyp": "for"
+      },
+      {
+        "op": "ok",
+        "ref": "your",
+        "hyp": "your"
+      },
+      {
+        "op": "ok",
+        "ref": "country",
+        "hyp": "country"
+      }
+    ],
+    "expected_keywords": [
+      "americans",
+      "country",
+      "ask"
+    ],
+    "missed_keywords": [],
+    "keyword_recall_pct": 100,
+    "reference_wpm": 120,
+    "transcript_wpm": 120,
+    "absolute_wpm_error": 0
+  },
+  "feedback": null,
+  "error": null,
+  "target_wpm": null,
+  "min_wpm": 110,
+  "max_wpm": 160,
+  "average_wpm": 127,
+  "fast_parts_s": [],
+  "pace_wpm": [
+    {
+      "t": 2,
+      "v": 97
+    },
+    {
+      "t": 3,
+      "v": 108
+    },
+    {
+      "t": 4,
+      "v": 109
+    },
+    {
+      "t": 5,
+      "v": 123
+    },
+    {
+      "t": 6,
+      "v": 125
+    },
+    {
+      "t": 7,
+      "v": 126
+    },
+    {
+      "t": 8,
+      "v": 134
+    },
+    {
+      "t": 9,
+      "v": 146
+    }
+  ],
+  "points": [
+    {
+      "name": "Americans",
+      "keywords": "americans",
+      "detected_at_s": 2.208,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Country",
+      "keywords": "country",
+      "detected_at_s": 6.624,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Ask",
+      "keywords": "ask",
+      "detected_at_s": 3.744,
+      "heard_as": null,
+      "user_correction": null
+    }
+  ],
+  "transcript": [
+    {
+      "start": 0.02,
+      "end": 2.408,
+      "text": "And saw my fellow americans"
+    },
+    {
+      "start": 3.06,
+      "end": 4.52,
+      "text": "Ask not"
+    },
+    {
+      "start": 5.108,
+      "end": 7.816,
+      "text": "Like your country can do for you"
+    },
+    {
+      "start": 7.892,
+      "end": 11,
+      "text": "And what you can do for your country"
+    }
+  ]
+}

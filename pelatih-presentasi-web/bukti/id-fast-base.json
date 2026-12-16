@@ -1,0 +1,331 @@
+{
+  "title": "Uji pengenalan ucapan",
+  "created": "2026-12-16T04:31:14.593Z",
+  "language": "id",
+  "target_s": 60,
+  "duration_s": 14.838375,
+  "engine": "base",
+  "model": "Whisper Base",
+  "draft_model": "Whisper Base",
+  "cpu_threads": 2,
+  "checkpoint": null,
+  "audio_sha256": "458e2ba375cc15bf297514a2939003b632b4d2c84723e7f5a749e49cb899a000",
+  "vad_segments_s": [
+    [
+      0.212,
+      5.832,
+      0.512,
+      5.632
+    ],
+    [
+      7.732,
+      13.768,
+      8.032,
+      13.568
+    ]
+  ],
+  "complete": true,
+  "device": "CPU (Python)",
+  "source": "file",
+  "condition": "fast",
+  "file": "fast.wav",
+  "noise": null,
+  "draft_delay_ms": 1202,
+  "final_delay_ms": 2057,
+  "latency_ms": {
+    "first_partial": {
+      "count": 2,
+      "mean": 1817,
+      "p50": 1817,
+      "p95": 2087
+    },
+    "draft": {
+      "count": 6,
+      "mean": 1202,
+      "p50": 1195,
+      "p95": 1273
+    },
+    "final": {
+      "count": 2,
+      "mean": 2057,
+      "p50": 2057,
+      "p95": 2113
+    }
+  },
+  "samples_ms": {
+    "first_partial": [
+      1517,
+      2117
+    ],
+    "draft": [
+      1133,
+      1182,
+      1250,
+      1157,
+      1208,
+      1280
+    ],
+    "final": [
+      2119,
+      1994
+    ]
+  },
+  "real_time_factor": 0.668,
+  "evaluation": {
+    "reference": "Tim-tim virtual memiliki standar keunggulan yang sama dengan tim konvensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer, tidak pernah harus menggunakan rautan.",
+    "transcript": "Tim Tim virtual memiliki standard keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan. Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan.",
+    "ref_words": 28,
+    "hyp_words": 28,
+    "wer_pct": 7.14,
+    "cer_pct": 1.02,
+    "substitutions": 2,
+    "deletions": 0,
+    "insertions": 0,
+    "hits": 26,
+    "alignment": [
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "ok",
+        "ref": "virtual",
+        "hyp": "virtual"
+      },
+      {
+        "op": "ok",
+        "ref": "memiliki",
+        "hyp": "memiliki"
+      },
+      {
+        "op": "sub",
+        "ref": "standar",
+        "hyp": "standard"
+      },
+      {
+        "op": "ok",
+        "ref": "keunggulan",
+        "hyp": "keunggulan"
+      },
+      {
+        "op": "ok",
+        "ref": "yang",
+        "hyp": "yang"
+      },
+      {
+        "op": "ok",
+        "ref": "sama",
+        "hyp": "sama"
+      },
+      {
+        "op": "ok",
+        "ref": "dengan",
+        "hyp": "dengan"
+      },
+      {
+        "op": "ok",
+        "ref": "tim",
+        "hyp": "tim"
+      },
+      {
+        "op": "sub",
+        "ref": "konvensional",
+        "hyp": "konfensional"
+      },
+      {
+        "op": "ok",
+        "ref": "tetapi",
+        "hyp": "tetapi"
+      },
+      {
+        "op": "ok",
+        "ref": "ada",
+        "hyp": "ada"
+      },
+      {
+        "op": "ok",
+        "ref": "sedikit",
+        "hyp": "sedikit"
+      },
+      {
+        "op": "ok",
+        "ref": "perbedaan",
+        "hyp": "perbedaan"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "orang",
+        "hyp": "orang"
+      },
+      {
+        "op": "ok",
+        "ref": "sekarang",
+        "hyp": "sekarang"
+      },
+      {
+        "op": "ok",
+        "ref": "menulis",
+        "hyp": "menulis"
+      },
+      {
+        "op": "ok",
+        "ref": "pesan",
+        "hyp": "pesan"
+      },
+      {
+        "op": "ok",
+        "ref": "di",
+        "hyp": "di"
+      },
+      {
+        "op": "ok",
+        "ref": "layar",
+        "hyp": "layar"
+      },
+      {
+        "op": "ok",
+        "ref": "komputer",
+        "hyp": "komputer"
+      },
+      {
+        "op": "ok",
+        "ref": "tidak",
+        "hyp": "tidak"
+      },
+      {
+        "op": "ok",
+        "ref": "pernah",
+        "hyp": "pernah"
+      },
+      {
+        "op": "ok",
+        "ref": "harus",
+        "hyp": "harus"
+      },
+      {
+        "op": "ok",
+        "ref": "menggunakan",
+        "hyp": "menggunakan"
+      },
+      {
+        "op": "ok",
+        "ref": "rautan",
+        "hyp": "rautan"
+      }
+    ],
+    "expected_keywords": [
+      "virtual",
+      "konvensional",
+      "menulis",
+      "pesan",
+      "layar komputer",
+      "rautan"
+    ],
+    "missed_keywords": [
+      "konvensional"
+    ],
+    "keyword_recall_pct": 83.33,
+    "reference_wpm": 113.2,
+    "transcript_wpm": 113.2,
+    "absolute_wpm_error": 0
+  },
+  "feedback": null,
+  "error": null,
+  "target_wpm": null,
+  "min_wpm": 110,
+  "max_wpm": 160,
+  "average_wpm": 122,
+  "fast_parts_s": [],
+  "pace_wpm": [
+    {
+      "t": 2,
+      "v": 134
+    },
+    {
+      "t": 3,
+      "v": 117
+    },
+    {
+      "t": 4,
+      "v": 110
+    },
+    {
+      "t": 5,
+      "v": 111
+    },
+    {
+      "t": 6,
+      "v": 114
+    },
+    {
+      "t": 7,
+      "v": 114
+    },
+    {
+      "t": 8,
+      "v": 102
+    },
+    {
+      "t": 9,
+      "v": 107
+    },
+    {
+      "t": 10,
+      "v": 98
+    },
+    {
+      "t": 11,
+      "v": 95
+    },
+    {
+      "t": 12,
+      "v": 110
+    }
+  ],
+  "points": [
+    {
+      "name": "Virtual",
+      "keywords": "virtual, konvensional",
+      "detected_at_s": 1.248,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Menulis",
+      "keywords": "menulis, pesan",
+      "detected_at_s": 9.76,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "Layar komputer",
+      "keywords": "layar komputer, rautan",
+      "detected_at_s": 11.296,
+      "heard_as": null,
+      "user_correction": null
+    }
+  ],
+  "transcript": [
+    {
+      "start": 0.212,
+      "end": 5.832,
+      "text": "Tim Tim virtual memiliki standard keunggulan yang sama dengan tim konfensional, tetapi ada sedikit perbedaan."
+    },
+    {
+      "start": 7.732,
+      "end": 13.768,
+      "text": "Orang-orang sekarang menulis pesan di layar komputer tidak pernah harus menggunakan rautan."
+    }
+  ]
+}

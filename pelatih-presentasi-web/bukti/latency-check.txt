@@ -1,0 +1,31 @@
+MODE auto event / last speech / audio end / request ms / displayed ms
+Unknown model class "custom", attempting to construct from base class.
+{"type":"ready","label":"CPU (Python)","size":"small","draft":"base"}
+["partial",0.672,0.672,1159,"1194 ms"]
+["commit",2.208,2.408,3818,"4416 ms"]
+["commit",4.32,4.52,3760,"6211 ms"]
+["commit",7.616,7.816,3860,"6910 ms"]
+["commit",10.592,10.792,3930,"7991 ms"]
+["commit",13.184,13.384,3812,"9375 ms"]
+["commit",15.296,15.496,3691,"11044 ms"]
+["commit",18.592,18.792,3821,"11569 ms"]
+["commit",21.504,21.984,4303,"12960 ms"]
+auto CPU (Python) Whisper small Whisper base 22 {'first_partial': {'count': 1, 'mean': 1546, 'p50': 1546, 'p95': 1546}, 'draft': {'count': 1, 'mean': 1194, 'p50': 1194, 'p95': 1194}, 'final': {'count': 8, 'mean': 8810, 'p50': 8683, 'p95': 12473}} 1.462 {'first_partial': [1546], 'draft': [1194], 'final': [4416, 6211, 6910, 7991, 9375, 11044, 11569, 12960]}
+MODE base event / last speech / audio end / request ms / displayed ms
+{"type":"ready","label":"CPU (Python)","size":"base","draft":"base"}
+["partial",0.672,0.672,1078,"1110 ms"]
+["commit",2.208,2.408,1167,"1768 ms"]
+["partial",4.192,4.192,1100,"1112 ms"]
+["commit",4.32,4.52,1207,"2217 ms"]
+["partial",6.496,6.496,1241,"1318 ms"]
+["commit",7.616,7.816,1200,"1789 ms"]
+["partial",9.376,9.376,1259,"1324 ms"]
+["commit",10.592,10.792,1180,"1793 ms"]
+["partial",12.288,12.288,1261,"1391 ms"]
+["commit",13.184,13.384,1273,"1893 ms"]
+["commit",15.296,15.496,1118,"1727 ms"]
+["partial",17.472,17.472,1078,"1111 ms"]
+["commit",18.592,18.792,1171,"1787 ms"]
+["partial",20.288,20.288,1200,"1316 ms"]
+["commit",21.504,21.984,1230,"1730 ms"]
+base CPU (Python) Whisper base Whisper base 22 {'first_partial': {'count': 7, 'mean': 2177, 'p50': 2351, 'p95': 2477}, 'draft': {'count': 7, 'mean': 1240, 'p50': 1316, 'p95': 1371}, 'final': {'count': 8, 'mean': 1838, 'p50': 1788, 'p95': 2104}} 0.807 {'first_partial': [1462, 1944, 2406, 2508, 2351, 2167, 2404], 'draft': [1110, 1112, 1318, 1324, 1391, 1111, 1316], 'final': [1768, 2217, 1789, 1793, 1893, 1727, 1787, 1730]}

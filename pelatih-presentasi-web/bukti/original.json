@@ -1,0 +1,262 @@
+{
+  "title": "Uji rekaman · John F. Kennedy",
+  "created": "2026-12-16T03:53:23.282Z",
+  "language": "en",
+  "target_s": 60,
+  "duration_s": 11,
+  "model": "Whisper base",
+  "draft_model": "Whisper base",
+  "device": "CPU (Python)",
+  "source": "file",
+  "condition": "original",
+  "file": "jfk.wav",
+  "noise": null,
+  "draft_delay_ms": 1338,
+  "final_delay_ms": 1737,
+  "latency_ms": {
+    "first_partial": {
+      "count": 3,
+      "mean": 2308,
+      "p50": 2408,
+      "p95": 2513
+    },
+    "draft": {
+      "count": 3,
+      "mean": 1338,
+      "p50": 1224,
+      "p95": 1598
+    },
+    "final": {
+      "count": 4,
+      "mean": 1737,
+      "p50": 1772,
+      "p95": 1801
+    }
+  },
+  "samples_ms": {
+    "first_partial": [
+      1992,
+      2525,
+      2408
+    ],
+    "draft": [
+      1640,
+      1149,
+      1224
+    ],
+    "final": [
+      1755,
+      1803,
+      1789,
+      1601
+    ]
+  },
+  "real_time_factor": 0.786,
+  "evaluation": {
+    "reference": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country",
+    "transcript": "And so my fellow Americans! ASK NOT! What your country can do for you! Ask what you can do for your country.",
+    "ref_words": 22,
+    "hyp_words": 22,
+    "wer_pct": 0,
+    "cer_pct": 0,
+    "substitutions": 0,
+    "deletions": 0,
+    "insertions": 0,
+    "hits": 22,
+    "alignment": [
+      {
+        "op": "ok",
+        "ref": "and",
+        "hyp": "and"
+      },
+      {
+        "op": "ok",
+        "ref": "so",
+        "hyp": "so"
+      },
+      {
+        "op": "ok",
+        "ref": "my",
+        "hyp": "my"
+      },
+      {
+        "op": "ok",
+        "ref": "fellow",
+        "hyp": "fellow"
+      },
+      {
+        "op": "ok",
+        "ref": "americans",
+        "hyp": "americans"
+      },
+      {
+        "op": "ok",
+        "ref": "ask",
+        "hyp": "ask"
+      },
+      {
+        "op": "ok",
+        "ref": "not",
+        "hyp": "not"
+      },
+      {
+        "op": "ok",
+        "ref": "what",
+        "hyp": "what"
+      },
+      {
+        "op": "ok",
+        "ref": "your",
+        "hyp": "your"
+      },
+      {
+        "op": "ok",
+        "ref": "country",
+        "hyp": "country"
+      },
+      {
+        "op": "ok",
+        "ref": "can",
+        "hyp": "can"
+      },
+      {
+        "op": "ok",
+        "ref": "do",
+        "hyp": "do"
+      },
+      {
+        "op": "ok",
+        "ref": "for",
+        "hyp": "for"
+      },
+      {
+        "op": "ok",
+        "ref": "you",
+        "hyp": "you"
+      },
+      {
+        "op": "ok",
+        "ref": "ask",
+        "hyp": "ask"
+      },
+      {
+        "op": "ok",
+        "ref": "what",
+        "hyp": "what"
+      },
+      {
+        "op": "ok",
+        "ref": "you",
+        "hyp": "you"
+      },
+      {
+        "op": "ok",
+        "ref": "can",
+        "hyp": "can"
+      },
+      {
+        "op": "ok",
+        "ref": "do",
+        "hyp": "do"
+      },
+      {
+        "op": "ok",
+        "ref": "for",
+        "hyp": "for"
+      },
+      {
+        "op": "ok",
+        "ref": "your",
+        "hyp": "your"
+      },
+      {
+        "op": "ok",
+        "ref": "country",
+        "hyp": "country"
+      }
+    ]
+  },
+  "feedback": null,
+  "error": null,
+  "average_wpm": 127,
+  "fast_parts_s": [],
+  "pace_wpm": [
+    {
+      "t": 2,
+      "v": 97
+    },
+    {
+      "t": 3,
+      "v": 108
+    },
+    {
+      "t": 4,
+      "v": 109
+    },
+    {
+      "t": 5,
+      "v": 123
+    },
+    {
+      "t": 6,
+      "v": 125
+    },
+    {
+      "t": 7,
+      "v": 126
+    },
+    {
+      "t": 8,
+      "v": 134
+    },
+    {
+      "t": 9,
+      "v": 146
+    }
+  ],
+  "points": [
+    {
+      "name": "American citizens",
+      "keywords": "americans",
+      "detected_at_s": 2.208,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "The country",
+      "keywords": "country",
+      "detected_at_s": 6.592,
+      "heard_as": null,
+      "user_correction": null
+    },
+    {
+      "name": "A call to action",
+      "keywords": "ask",
+      "detected_at_s": 3.712,
+      "heard_as": null,
+      "user_correction": null
+    }
+  ],
+  "transcript": [
+    {
+      "start": 0.02,
+      "end": 2.408,
+      "text": "And so my fellow Americans!"
+    },
+    {
+      "start": 3.06,
+      "end": 4.52,
+      "text": "ASK NOT!"
+    },
+    {
+      "start": 5.108,
+      "end": 7.816,
+      "text": "What your country can do for you!"
+    },
+    {
+      "start": 7.892,
+      "end": 10.976,
+      "text": "Ask what you can do for your country."
+    }
+  ]
+}
