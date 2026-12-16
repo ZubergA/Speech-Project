@@ -200,7 +200,7 @@ h1, h2, .live-cards li, .caption, .transcript span, .card { min-width: 0; overfl
 }
 
 /* Urutan kartu dan target latihan */
-.settings { display: grid; grid-template-columns: minmax(220px, 1fr) auto; margin-bottom: 0; }
+.settings { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; margin-bottom: 0; }
 .tempo-box { margin: 16px 0 8px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .tempo-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; font-size: .9375rem; }
 .tempo-head label { font-weight: 600; }
@@ -219,8 +219,11 @@ h1, h2, .live-cards li, .caption, .transcript span, .card { min-width: 0; overfl
 [data-move]:disabled { opacity: .32; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #setup .script { margin: 18px 0; }
+@media (max-width: 610px) {
+  .settings { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .settings .grow { grid-column: 1 / -1; }
+}
 @media (max-width: 535px) {
-  .settings { grid-template-columns: 1fr; gap: 12px; }
   .point-tools { margin-top: 12px; }
   .add { min-height: 60px; }
   [data-move="-1"] svg { transform: rotate(90deg); }
