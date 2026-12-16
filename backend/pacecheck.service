@@ -1,0 +1,19 @@
+[Unit]
+Description=PaceCheck speech coach on loopback for Tailscale Funnel
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/agy/Speech-Project/backend
+ExecStart=%h/agy/Speech-Project/.venv/bin/python -m uvicorn public_server:create_app --factory --host 127.0.0.1 --port 8020 --workers 1 --no-proxy-headers --no-access-log --no-server-header --ws none --limit-concurrency 64 --timeout-keep-alive 5
+Environment=HF_HOME=%h/agy/Speech-Project/.venv/rel-runtime TMPDIR=%h/agy/Speech-Project/.venv/rel-runtime
+Environment=HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+Restart=always
+RestartSec=8
+TimeoutStopSec=20
+NoNewPrivileges=true
+UMask=0077
+TasksMax=128
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target

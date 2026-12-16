@@ -30,3 +30,9 @@ Thumbs.db
 *.m4a
 *.ogg
 *.flac
+
+# Local Windows launchers
+*.bat
+
+# Local agent notes
+AGENTS.md
